@@ -293,6 +293,11 @@ def main():
     logPath = prepareLogFile("git-checkout");
     gitCheckout()
 
+    # restore legacy Makefiles, if stored as Makefile.legacy
+
+    logPath = prepareLogFile("restore-legacy-makefiles");
+    restoreLegacyMakefiles()
+
     # install the distribution-specific makefiles
 
     if (options.package != "lrose-core"):
@@ -411,6 +416,23 @@ def createBuildDir():
           options.buildDir))
     
     os.makedirs(options.buildDir, exist_ok=True)
+
+########################################################################
+# Restore the legacy Makefiles in lrose-core, if needed.
+#
+# Newer lrose-core versions store the legacy Makefiles as
+# Makefile.legacy. The steps that follow (package makefiles, trimming
+# by SUB_DIRS, createCMakeLists.py) still read Makefiles, so restore them.
+# Older versions do not have the restore script, so this does nothing.
+
+def restoreLegacyMakefiles():
+
+    restoreScript = os.path.join(coreDir, "build", "cmake",
+                                 "restoreLegacyMakefiles.py")
+    if (not os.path.exists(restoreScript)):
+        return
+    os.chdir(coreDir)
+    shellCmd(restoreScript + " --restore")
 
 ########################################################################
 # check out repos from git
