@@ -52,7 +52,7 @@ Run the script to install the packages required by ```lrose-core```:
 
 ```
   cd lrose-bootstrap/miniforge
-  ./install_mamba_packages
+  ./install_mamba_packages.linux     # or install_mamba_packages.osx
 ```
 
 ### 3. Build using conda-build

@@ -1,3 +1,7 @@
+HISTORICAL NOTES. These record earlier work and refer to tools that no
+longer exist (createCMakeLists.py, installPackageMakefiles.py). For the
+current build, see miniforge/meta.yaml and miniforge/cmake_mamba_build.md.
+
 250	3:11	cd miniforge3/conda-bld/lrose-core_1731967780168/
    251	3:11	ls
    252	3:11	grep -r -i opengl *
