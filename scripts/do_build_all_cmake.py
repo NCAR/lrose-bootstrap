@@ -6,11 +6,9 @@
 #
 # This script performs the following steps:
 #
-#   1. clone lrose-core from git
-#   2. run createCMakeLists.py script to generate CMakeLists.txt files
-#   3. run cmake to create Makefiles
-#   4. perform the build and install
-#   5. check the build
+#   1. build and install lrose-core with lrose_checkout_and_build_cmake.py,
+#      which uses the lrose-core CMake preset for the package
+#   2. optionally, check out, build and install fractl, vortrac, samurai
 #
 # You can optionally specify a release date.
 #
@@ -87,7 +85,7 @@ def main():
     parser.add_option('--package',
                       dest='package', default='lrose-core',
                       help='Package name. Options are: ' + \
-                      'lrose-core (default), lrose-radx, lrose-cidd, apar, samurai')
+                      'lrose-core (default), samurai')
     parser.add_option('--releaseDate',
                       dest='releaseDate', default='latest',
                       help='Date from which to compute tag for git clone. Applies if --tag is not used.')
@@ -103,10 +101,6 @@ def main():
     parser.add_option('--logDir',
                       dest='logDir', default=logDirDefault,
                       help='Logging dir, default: ' + logDirDefault)
-    parser.add_option('--static',
-                      dest='static', default=False,
-                      action="store_true",
-                      help='use static linking, default is dynamic')
     parser.add_option('--installAllRuntimeLibs',
                       dest='installAllRuntimeLibs', default=False,
                       action="store_true",
@@ -140,64 +134,33 @@ def main():
                       dest='build_samurai', default=False,
                       action="store_true",
                       help='Checkout and build samurai after core build is complete')
-    parser.add_option('--cmake3',
-                      dest='use_cmake3', default=False,
-                      action="store_true",
-                      help='Use cmake3 instead of cmake')
-    parser.add_option('--withJasper',
-                      dest='withJasper', default=False,
-                      action="store_true",
-                      help='Set if jasper library is installed. This provides support for jpeg compression in grib files.')
     parser.add_option('--verboseMake',
                       dest='verboseMake', default=False,
                       action="store_true",
                       help='Verbose output for make, default is summary')
-    parser.add_option('--iscray',
-                      dest='iscray', default=False,
-                      action="store_true",
-                      help='True if the Cray compiler is used')
-    parser.add_option('--isfujitsu',
-                      dest='isfujitsu', default=False,
-                      action="store_true",
-                      help='True if the Fujitsu compiler is used')
     
     (options, args) = parser.parse_args()
     
-    # sanity check: we could not use Cray and Fujitsu compilers at the same time
-    assert not (options.iscray and options.isfujitsu), "iscray and isfujitsu could not be both True..."
-            
     if (options.verbose):
         options.debug = True
 
     # check package name
 
     if (options.package != "lrose-core" and
-        options.package != "lrose-radx" and
-        options.package != "lrose-cidd" and
-        options.package != "apar" and
         options.package != "samurai") :
         print("ERROR: invalid package name: %s:" % options.package, file=sys.stderr)
-        print("  options: lrose-core, lrose-radx, lrose-cidd, samurai",
-              file=sys.stderr)
+        print("  options: lrose-core, samurai", file=sys.stderr)
         sys.exit(1)
 
-    # For Centos 7, use cmake3
-
     getOSType()
-    if (osId == "centos" and osVersion == "7"):
-        options.use_cmake3 = True
 
-    # cmake version
+    # cmake for fractl, vortrac and samurai. Their CMakeLists.txt files
+    # set cmake_minimum_required below 3.5, which CMake 4 rejects
+    # unless CMAKE_POLICY_VERSION_MINIMUM is set.
 
     global cmakeExec
-    cmakeExec = 'cmake'
-    if (options.use_cmake3):
-        cmakeExec = 'cmake3'
-    
-    # for CIDD, set to static linkage
-    if (options.package == "lrose-cidd"):
-        options.static = True
-        
+    cmakeExec = 'cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5'
+
     package = options.package
     runtimeLibRelDir = package + "_runtime_libs"
 
@@ -250,7 +213,6 @@ def main():
         print("  releaseDate: ", releaseDate, file=sys.stderr)
         print("  releaseName: ", releaseName, file=sys.stderr)
         print("  releaseTag: ", releaseTag, file=sys.stderr)
-        print("  static: ", options.static, file=sys.stderr)
         print("  buildDir: ", options.buildDir, file=sys.stderr)
         print("  logDir: ", options.logDir, file=sys.stderr)
         print("  coreDir: ", coreDir, file=sys.stderr)
@@ -263,13 +225,10 @@ def main():
         print("  prefixShareDir: ", prefixShareDir, file=sys.stderr)
         print("  buildNetcdf: ", options.buildNetcdf, file=sys.stderr)
         print("  verboseMake: ", options.verboseMake, file=sys.stderr)
-        print("  use_cmake3: ", options.use_cmake3, file=sys.stderr)
         print("  cmakeExec: ", cmakeExec, file=sys.stderr)
         print("  build_fractl: ", options.build_fractl, file=sys.stderr)
         print("  build_vortrac: ", options.build_vortrac, file=sys.stderr)
         print("  build_samurai: ", options.build_samurai, file=sys.stderr)
-        print("  iscray: ", options.iscray, file=sys.stderr)
-        print("  isfujitsu: ", options.isfujitsu, file=sys.stderr)
         
     # initialize logging
 
@@ -307,8 +266,6 @@ def main():
     cmd = cmd + " --prefix " + options.prefix
     cmd = cmd + " --buildDir " + options.buildDir
     cmd = cmd + " --logDir " + options.logDir
-    if (options.static):
-        cmd = cmd + " --static"
     if (options.installAllRuntimeLibs):
         cmd = cmd + " --installAllRuntimeLibs"
     if (options.installLroseRuntimeLibs):
@@ -316,16 +273,8 @@ def main():
     if (options.buildNetcdf):
         cmd = cmd + " --buildNetcdf"
         cmd = cmd + " --netcdfPrefix " + options.netcdfPrefix
-    if (options.use_cmake3):
-        cmd = cmd + " --cmake3"
-    if (options.withJasper):
-        cmd = cmd + " --withJasper"
     if (options.verboseMake):
         cmd = cmd + " --verboseMake"
-    if (options.iscray):
-        cmd = cmd + " --iscray"
-    if (options.isfujitsu):
-        cmd = cmd + " --isfujitsu"
     shellCmd(cmd)
 
     # build CSU packages

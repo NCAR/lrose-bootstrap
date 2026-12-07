@@ -1,0 +1,11 @@
+####################################
+# list of required LROSE libraries
+####################################
+libNcxx.a
+libRadx.a
+libdataport.a
+libkd.a
+libphysics.a
+librapmath.a
+libtdrp.a
+libtoolsa.a
