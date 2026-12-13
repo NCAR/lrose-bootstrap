@@ -1,0 +1,171 @@
+#! /bin/bash
+
+###########################################################
+# Test build of an lrose-core branch in a docker container.
+#
+# Unlike the release builds (*/do_lrose_build.*), which use
+# 'docker build' and bootstrap main, this:
+#   - runs the build in a named container with 'docker run', so it can
+#     be watched and entered with 'docker logs' and 'docker exec';
+#   - checks out a bootstrap branch inside the container, and passes
+#     --tag to do_build_all_cmake.py to build an lrose-core branch;
+#   - mounts the log directory from the host, so the logs survive
+#     whatever happens to the container;
+#   - by default keeps the container running if the build fails, so the
+#     build tree can be inspected.
+# See docs/README_DOCKER_DEBUGGING.md.
+#
+# The build starts in the background; this script returns at once.
+
+function usage() {
+    echo
+    echo "Test build of an lrose-core branch in a docker container"
+    echo "Usage:"
+    echo "  $scriptName [options below]"
+    echo "  -h   :  help"
+    echo "  -t ? :  os_type, e.g. rockylinux, almalinux, fedora (default ${os_type})"
+    echo "  -v ? :  os_version, e.g. 9 (default ${os_version})"
+    echo "  -p ? :  package: lrose-core or samurai (default ${lrose_pkg})"
+    echo "  -b ? :  lrose-bootstrap branch (default ${bootstrap_branch})"
+    echo "  -c ? :  lrose-core branch or tag (default: same as -b)"
+    echo "  -e ? :  extra args for do_build_all_cmake.py (default '${extra_args}')"
+    echo "  -o ? :  host dir for logs (default ~/docker-tests/<name>)"
+    echo "  -n   :  remove the container when the build ends, even on failure"
+    echo
+    echo "Uses the image custom/<os_type>:<os_version>."
+    echo "The container is named lrose-test-<os_type><os_version>-<package>."
+    echo
+}
+
+scriptName=$(basename $0)
+
+os_type=rockylinux
+os_version=9
+lrose_pkg=lrose-core
+bootstrap_branch=cmake-legacy-makefiles
+core_tag=
+extra_args="--fractl --samurai"
+out_dir=
+keep_on_failure=true
+
+while getopts ht:v:p:b:c:e:o:n OPT; do
+    case "$OPT" in
+        h) usage; exit 0 ;;
+        t) os_type=$OPTARG ;;
+        v) os_version=$OPTARG ;;
+        p) lrose_pkg=$OPTARG ;;
+        b) bootstrap_branch=$OPTARG ;;
+        c) core_tag=$OPTARG ;;
+        e) extra_args=$OPTARG ;;
+        o) out_dir=$OPTARG ;;
+        n) keep_on_failure=false ;;
+        \?) echo "Problems with command line usage"; usage; exit 1 ;;
+    esac
+done
+
+core_tag=${core_tag:-$bootstrap_branch}
+image=custom/${os_type}:${os_version}
+name=lrose-test-${os_type}${os_version}-${lrose_pkg}
+out_dir=${out_dir:-$HOME/docker-tests/${name}}
+log_dir=${out_dir}/logs
+
+if ! docker image inspect ${image} > /dev/null 2>&1; then
+    echo "ERROR - image not found: ${image}"
+    exit 1
+fi
+
+# One test per container name: an old container (perhaps kept for
+# inspection after a failure) must be removed deliberately.
+
+if docker container inspect ${name} > /dev/null 2>&1; then
+    echo "ERROR - container ${name} already exists."
+    echo "  Remove it first: docker rm -f ${name}"
+    exit 1
+fi
+
+mkdir -p ${log_dir}
+rm -f ${log_dir}/BUILD_STATUS
+
+# The script run inside the container. Values from this script are
+# passed in the environment, not pasted into the text, to avoid
+# quoting problems.
+#
+# Ownership: the container runs as root, so files it writes into the
+# mounted log dir are owned by root on the host. They are chowned to
+# the host user when the build ends, success or failure, so they can be
+# deleted without sudo.
+#
+# BUILD_STATUS in the log dir records the result: 'running', then
+# 'passed' or 'failed (exit N)'.
+
+read -r -d '' inner_script <<'EOF'
+status_file=/logs/BUILD_STATUS
+fix_owner() { chown -R ${HOST_UID}:${HOST_GID} /logs; }
+echo running > ${status_file}; fix_owner
+
+{
+  set -x
+  dnf update -y 2>/dev/null || apt-get update -y 2>/dev/null
+  cd ~/git/lrose-bootstrap &&
+    git fetch origin &&
+    git checkout ${BOOTSTRAP_BRANCH} &&
+    git pull --ff-only &&
+    git log -1 --oneline &&
+    cat /etc/os-release &&
+    cd scripts &&
+    ./run_install_linux_packages &&
+    ./do_build_all_cmake.py \
+      --package ${LROSE_PKG} \
+      --tag ${CORE_TAG} \
+      --prefix /usr/local/lrose \
+      --buildDir /tmp/lrose-build \
+      --logDir /logs \
+      ${EXTRA_ARGS}
+} 2>&1 | tee /logs/container.log
+rc=${PIPESTATUS[0]}
+
+if [ ${rc} -eq 0 ]; then
+  echo passed > ${status_file}
+else
+  echo "failed (exit ${rc})" > ${status_file}
+fi
+fix_owner
+echo "BUILD $(cat ${status_file})"
+
+if [ ${rc} -ne 0 -a "${KEEP_ON_FAILURE}" = true ]; then
+  echo "Container kept for inspection; build tree in /tmp/lrose-build"
+  sleep infinity
+fi
+exit ${rc}
+EOF
+
+# -n: --rm removes the container when the build ends; the logs stay on
+# the host.
+
+rm_opt=
+if [ "${keep_on_failure}" = false ]; then
+    rm_opt=--rm
+fi
+
+docker run -d ${rm_opt} --name ${name} \
+    -v ${log_dir}:/logs \
+    -e HOST_UID=$(id -u) -e HOST_GID=$(id -g) \
+    -e BOOTSTRAP_BRANCH=${bootstrap_branch} \
+    -e CORE_TAG=${core_tag} \
+    -e LROSE_PKG=${lrose_pkg} \
+    -e EXTRA_ARGS="${extra_args}" \
+    -e KEEP_ON_FAILURE=${keep_on_failure} \
+    ${image} bash -c "${inner_script}" > /dev/null || exit 1
+
+echo "Started container: ${name}"
+echo "  image:             ${image}"
+echo "  bootstrap branch:  ${bootstrap_branch}"
+echo "  lrose-core tag:    ${core_tag}"
+echo "  package:           ${lrose_pkg}"
+echo "  extra args:        ${extra_args}"
+echo "  logs on host:      ${log_dir}"
+echo
+echo "Watch:    tail -f ${log_dir}/container.log"
+echo "Status:   cat ${log_dir}/BUILD_STATUS"
+echo "Enter:    docker exec -it ${name} bash"
+echo "Remove:   docker rm -f ${name}"
