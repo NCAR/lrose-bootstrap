@@ -154,12 +154,12 @@ def main():
 
     getOSType()
 
-    # cmake for fractl, vortrac and samurai. Their CMakeLists.txt files
-    # set cmake_minimum_required below 3.5, which CMake 4 rejects
-    # unless CMAKE_POLICY_VERSION_MINIMUM is set.
+    # cmake for fractl, vortrac and samurai. No
+    # CMAKE_POLICY_VERSION_MINIMUM is needed for CMake 4: their default
+    # branches, which are what is cloned below, require CMake 3.20.
 
     global cmakeExec
-    cmakeExec = 'cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5'
+    cmakeExec = 'cmake'
 
     package = options.package
     runtimeLibRelDir = package + "_runtime_libs"
