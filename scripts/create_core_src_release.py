@@ -4,6 +4,15 @@
 #
 # Create an LROSE source release
 #
+# The tar file is made with 'git archive' from the lrose-core tag, so it
+# holds exactly the tracked files, less those marked export-ignore in
+# lrose-core's .gitattributes (deprecated/, Makefile.legacy). Added to
+# it: ReleaseInfo.txt, the color scales from lrose-displays (share/),
+# and the netCDF build scripts from lrose-netcdf.
+#
+# The release builds with plain cmake:
+#   cmake -S . -B _build ; cmake --build _build ; cmake --install _build
+#
 #===========================================================================
 
 from __future__ import print_function
@@ -66,8 +75,7 @@ def main():
                       help='Configure for MAC OSX')
     parser.add_option('--package',
                       dest='package', default='lrose-core',
-                      help='Package name. Options are: ' + \
-                      'lrose-core (default), lrose-radx, lrose-cidd')
+                      help='Package name. Only lrose-core (default) is supported.')
     parser.add_option('--releaseDir',
                       dest='releaseTopDir', default=releaseDirDefault,
                       help='Top-level release dir, default: ' + releaseDirDefault)
@@ -81,10 +89,6 @@ def main():
                       dest='force', default=False,
                       action="store_true",
                       help='force, do not request user to check it is OK to proceed')
-    parser.add_option('--static',
-                      dest='static', default=False,
-                      action="store_true",
-                      help='produce distribution for static linking, default is dynamic. Always on for lrose-cidd')
 
     (options, args) = parser.parse_args()
     
@@ -93,19 +97,10 @@ def main():
 
     # check package name
 
-    if (options.package != "lrose-core" and
-        options.package != "lrose-blaze" and
-        options.package != "lrose-cyclone" and
-        options.package != "lrose-radx" and
-        options.package != "lrose-cidd") :
+    if (options.package != "lrose-core") :
         print("ERROR: invalid package name: %s:" % options.package, file=sys.stderr)
-        print("  options: lrose-core, lrose-blaze, lrose-cyclone, lrose-radx, lrose-cidd",
-              file=sys.stderr)
+        print("  options: lrose-core", file=sys.stderr)
         sys.exit(1)
-
-    # for CIDD, set to static linkage
-    if (options.package == "lrose-cidd"):
-        options.static = True
         
     debugStr = " "
     if (options.verbose):
@@ -158,7 +153,6 @@ def main():
         print("  logDir: ", options.logDir, file=sys.stderr)
         print("  tmpDir: ", tmpDir, file=sys.stderr)
         print("  force: ", options.force, file=sys.stderr)
-        print("  static: ", options.static, file=sys.stderr)
         print("  versionStr: ", versionStr, file=sys.stderr)
         print("  releaseName: ", releaseName, file=sys.stderr)
         print("  tarName: ", tarName, file=sys.stderr)
@@ -176,56 +170,19 @@ def main():
     logPath = prepareLogFile("git-checkout");
     gitCheckout()
 
-    # restore legacy Makefiles, if stored as Makefile.legacy
+    # check this lrose-core version uses CMake presets
 
-    logPath = prepareLogFile("restore-legacy-makefiles");
-    restoreLegacyMakefiles()
-
-    # install the distribution-specific makefiles
-
-    logPath = prepareLogFile("install-package-makefiles");
-    os.chdir(coreDir)
-    cmd = "./build/scripts/installPackageMakefiles.py --package " + options.package
-    if (options.osx):
-        cmd = cmd + " --osx "
-    shellCmd(cmd)
-
-    # trim libs and apps to those required by distribution makefiles
-
-    trimToMakefiles("libs")
-    trimToMakefiles("apps")
-
-    # set up autoconf - deprecated
-
-    # logPath = prepareLogFile("setup-autoconf");
-    # setupAutoconf()
-
-    # create CMakeFiles.txt files for cmake
-    
-    logPath = prepareLogFile("create-cmakefiles");
-    createCMakeFiles()
+    if (not os.path.exists(os.path.join(coreDir, "CMakePresets.json"))):
+        print("ERROR: lrose-core has no CMakePresets.json", file=sys.stderr)
+        print("  This script needs an lrose-core version with CMake presets.",
+              file=sys.stderr)
+        print("  For older versions, use lrose-bootstrap at tag pre-cmake-only.",
+              file=sys.stderr)
+        sys.exit(1)
 
     # create the release information file
     
     createReleaseInfoFile()
-
-    # run qmake for QT apps to create moc_ files
-
-    logPath = prepareLogFile("create-qt-moc-files");
-    mocDirs = ["apps/radar/src/HawkEye",
-               "apps/radar/src/HawkEdit",
-               "apps/radar/src/IpsEye",
-               "apps/radar/src/Lucid",
-               "apps/radar/src/Sprite"]
-
-    for dir in mocDirs:
-        mocPath = os.path.join(codebaseDir, dir)
-        createQtMocFiles(mocPath)
-
-    # prune any empty directories
-
-    logPath = prepareLogFile("prune-empty_dirs");
-    prune(codebaseDir)
 
     # create the tar file
 
@@ -319,23 +276,6 @@ def createTmpDir():
         os.makedirs(tmpDir)
 
 ########################################################################
-# Restore the legacy Makefiles in lrose-core, if needed.
-#
-# Newer lrose-core versions store the legacy Makefiles as
-# Makefile.legacy. The steps that follow (package makefiles, trimming
-# by SUB_DIRS, createCMakeLists.py) still read Makefiles, so restore them.
-# Older versions do not have the restore script, so this does nothing.
-
-def restoreLegacyMakefiles():
-
-    restoreScript = os.path.join(coreDir, "build", "cmake",
-                                 "restoreLegacyMakefiles.py")
-    if (not os.path.exists(restoreScript)):
-        return
-    os.chdir(coreDir)
-    shellCmd(restoreScript + " --restore")
-
-########################################################################
 # check out repos from git
 
 def gitCheckout():
@@ -350,72 +290,6 @@ def gitCheckout():
     # shellCmd("git clone https://github.com/mmbell/fractl")
     # shellCmd("git clone https://github.com/mmbell/vortrac")
     # shellCmd("git clone https://github.com/mmbell/samurai")
-
-########################################################################
-# set up autoconf for configure etc
-
-def setupAutoconf():
-
-    os.chdir(codebaseDir)
-
-    # create files for configure
-
-    shutil.copy("../build/autoconf/Makefile.top", "Makefile")
-
-    if (options.static):
-
-        if (options.package == "lrose-cidd"):
-             shutil.copy("../build/autoconf/configure.base.cidd",
-                         "./configure.base")
-        else:
-             shutil.copy("../build/autoconf/configure.base",
-                         "./configure.base")
-
-        shellCmd("../build/autoconf/createConfigure.am.py --dir ." +
-                 " --baseName configure.base" +
-                 " --pkg " + options.package + argsStr)
-    else:
-
-        if (options.package == "lrose-cidd"):
-            shutil.copy("../build/autoconf/configure.base.shared.cidd",
-                        "./configure.base.shared")
-        elif (options.osx):
-            shutil.copy("../build/autoconf/configure.base.shared.osx",
-                        "./configure.base.shared")
-        else:
-            shutil.copy("../build/autoconf/configure.base.shared",
-                        "./configure.base.shared")
-
-        shellCmd("../build/autoconf/createConfigure.am.py --dir ." +
-                 " --baseName configure.base.shared --shared" +
-                 " --pkg " + options.package + argsStr)
-
-########################################################################
-# create CMakeFiles
-
-def createCMakeFiles():
-
-    os.chdir(coreDir)
-
-    if (options.package == "lrose-cidd"):
-        shellCmd("./build/cmake/createCMakeLists.py --coreDir . --static --m32")
-    elif (options.static):
-        shellCmd("./build/cmake/createCMakeLists.py --coreDir . --static")
-    else:
-        shellCmd("./build/cmake/createCMakeLists.py --coreDir .")
-
-########################################################################
-# Run qmake for QT apps such as HawkEye to create _moc files
-
-def createQtMocFiles(appDir):
-    
-    if (os.path.isdir(appDir) == False):
-        return
-    
-    os.chdir(appDir)
-    shellCmd("rm -f moc*");
-    shellCmd("qmake -o Makefile.qmake");
-    shellCmd("make -f Makefile.qmake mocables");
 
 ########################################################################
 # write release information file
@@ -452,30 +326,16 @@ def createReleaseInfoFile():
 
 def createTarFile():
 
-    # go to core dir, make tar dir
+    # export the tracked lrose-core files into the tar dir, using
+    # git archive, which leaves out paths marked export-ignore
 
     os.chdir(coreDir)
-    if (os.path.isdir(tarDir) == False):
-        os.makedirs(tarDir)
+    shellCmd("git archive --format=tar --prefix=" + releaseName + "/ HEAD" +
+             " | tar -x -f - -C " + coreDir)
 
-    # copy some scripts into tar directory
+    # add the release information file
 
-    shellCmd("rsync -av build/release/create_bin_release.py " + tarDir)
-    shellCmd("rsync -av build/release/build_src_release.py " + tarDir)
-
-    # move lrose contents into tar dir
-
-    for fileName in [ "LICENSE.txt", "README.md" ]:
-        os.rename(fileName, os.path.join(tarDir, fileName))
-        
-    for fileName in [ "CMakeLists.txt", releaseInfoName ]:
-        os.rename(fileName, os.path.join(tarDir, fileName))
-        
-    for dirName in [ "build", "codebase", "docs", "release_notes" ]:
-        os.rename(dirName, os.path.join(tarDir, dirName))
-
-    #for dirName in [ "fractl", "vortrac", "samurai" ]:
-    #    os.rename(dirName, os.path.join(tarDir, dirName))
+    os.rename(releaseInfoName, os.path.join(tarDir, releaseInfoName))
 
     # move netcdf support into tar dir
 
@@ -494,20 +354,12 @@ def createTarFile():
 
     # copy scripts for netcdf build
 
-    if (options.package == "lrose-cidd"):
-        name = "build_and_install_netcdf.cidd_linux32"
-        os.rename(os.path.join(netcdfDir, name),
-                  os.path.join(netcdfSubDir, name))
-        name = "fix_hdf5_configure.py"
-        os.rename(os.path.join(netcdfDir, name),
-                  os.path.join(netcdfSubDir, name))
-    else:
-        name = "build_and_install_netcdf"
-        os.rename(os.path.join(netcdfDir, name),
-                  os.path.join(netcdfSubDir, name))
-        name = "build_and_install_netcdf.osx"
-        os.rename(os.path.join(netcdfDir, name),
-                  os.path.join(netcdfSubDir, name))
+    name = "build_and_install_netcdf"
+    os.rename(os.path.join(netcdfDir, name),
+              os.path.join(netcdfSubDir, name))
+    name = "build_and_install_netcdf.osx"
+    os.rename(os.path.join(netcdfDir, name),
+              os.path.join(netcdfSubDir, name))
 
     for name in [ "README.md", "tar_files" ]:
         os.rename(os.path.join(netcdfDir, name),
@@ -607,9 +459,9 @@ class LroseCore < Formula
        -DCMAKE_MESSAGE_LOG_LEVEL=NOTICE
     ]
 
-    system "cmake", "-S", ".", "-B", "build", *args, "-Wno-dev"
-    system "cmake", "--build", "build"
-    system "cmake", "--install", "build"
+    system "cmake", "-S", ".", "-B", "_build", *args, "-Wno-dev"
+    system "cmake", "--build", "_build"
+    system "cmake", "--install", "_build"
     (share).install "share"
 
   end
@@ -661,138 +513,6 @@ def createBrewFormula():
 
     os.rename(os.path.join(coreDir, formulaName),
               os.path.join(releaseDir, formulaName))
-
-########################################################################
-# get string value based on search key
-# the string may span multiple lines
-#
-# Example of keys: SRCS, SUB_DIRS, MODULE_NAME, TARGET_FILE
-#
-# value is returned
-
-def getValueListForKey(path, key):
-
-    valueList = []
-
-    try:
-        fp = open(path, 'r')
-    except IOError as e:
-        print("ERROR - ", thisScriptName, file=logFp)
-        print("  Cannot open file:", path, file=logFp)
-        return valueList
-
-    lines = fp.readlines()
-    fp.close()
-
-    foundKey = False
-    multiLine = ""
-    for line in lines:
-        if (foundKey == False):
-            if (line[0] == '#'):
-                continue
-        if (line.find(key) >= 0):
-            foundKey = True
-            multiLine = multiLine + line
-            if (line.find("\\") < 0):
-                break;
-        elif (foundKey):
-            if (line[0] == '#'):
-                break
-            if (len(line) < 2):
-                break
-            multiLine = multiLine + line;
-            if (line.find("\\") < 0):
-                break;
-
-    if (foundKey == False):
-        return valueList
-
-    multiLine = multiLine.replace(key, " ")
-    multiLine = multiLine.replace("=", " ")
-    multiLine = multiLine.replace("\t", " ")
-    multiLine = multiLine.replace("\\", " ")
-    multiLine = multiLine.replace("\r", " ")
-    multiLine = multiLine.replace("\n", " ")
-
-    toks = multiLine.split(' ')
-    for tok in toks:
-        if (len(tok) > 0):
-            valueList.append(tok)
-
-    return valueList
-
-########################################################################
-# Trim libs and apps to those required by distribution
-
-def trimToMakefiles(subDir):
-
-    print("Trimming unneeded dirs, subDir: " + subDir, file=logFp)
-
-    # get list of subdirs in makefile
-
-    dirPath = os.path.join(codebaseDir, subDir)
-    os.chdir(dirPath)
-
-    # need to allow upper and lower case Makefile (makefile or Makefile)
-    subNameList = getValueListForKey("makefile", "SUB_DIRS")
-    if not subNameList:
-        print("Trying uppercase Makefile ... ", file=logFp)
-        subNameList = getValueListForKey("Makefile", "SUB_DIRS")
-    
-    for subName in subNameList:
-        if (os.path.isdir(subName)):
-            print("  need sub dir: " + subName, file=logFp)
-            
-    # get list of files in subDir
-
-    entries = os.listdir(dirPath)
-    for entry in entries:
-        theName = os.path.join(dirPath, entry)
-        print("considering: " + theName, file=logFp)
-        if ((entry == "scripts") or
-            (entry == "include") or
-            (entry == "images") or
-            (entry == "resources")):
-            # always keep scripts directories
-            continue
-        if (os.path.isdir(theName)):
-            if (entry not in subNameList):
-                print("discarding it", file=logFp)
-                shutil.rmtree(theName)
-            else:
-                print("keeping it and recurring", file=logFp)
-                # check this child's required subdirectories (recurse)
-                trimToMakefiles(os.path.join(subDir, entry))
-
-########################################################################
-# prune empty dirs
-
-def prune(tree):
-
-    # walk the tree
-    if (os.path.isdir(tree)):
-        contents = os.listdir(tree)
-
-        if (len(contents) == 0):
-            print("pruning empty dir: " + tree, file=logFp)
-            shutil.rmtree(tree)
-        else:
-            for l in contents:
-                # remove CVS directories
-                if (l == "CVS") or (l == ".git"): 
-                    thepath = os.path.join(tree,l)
-                    print("pruning dir: " + thepath, file=logFp)
-                    shutil.rmtree(thepath)
-                else:
-                    thepath = os.path.join(tree,l)
-                    if (os.path.isdir(thepath)):
-                        prune(thepath)
-            # check if this tree is now empty
-            newcontents = os.listdir(tree)
-            if (len(newcontents) == 0):
-                print("pruning empty dir: " + tree, file=logFp)
-                shutil.rmtree(tree)
-
 
 ########################################################################
 # prepare log file

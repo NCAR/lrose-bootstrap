@@ -9,21 +9,31 @@ This is a small repository that is quick to check out.
 
 ## Checkout and build lrose-core using cmake
 
+In ```scripts```, run:
+
+```
+  ./do_build_all_cmake.py
+```
+
+to clone lrose-core from github, build it using ```cmake``` in a temporary location, install it, and check the install. ```do_build_all_cmake.py``` calls ```lrose_checkout_and_build_cmake.py``` for lrose-core, and can then build fractl, vortrac and samurai (```--fractl```, ```--vortrac```, ```--samurai```).
+
+```--package``` selects the lrose-core cmake preset: ```lrose-core``` (the default, the full core) or ```samurai``` (only the libraries samurai needs). ```--tag``` builds a tag or branch of lrose-core.
+
 Run:
 
 ```
-  checkout_and_build_cmake.py
+  ./do_build_all_cmake.py --help
 ```
 
-to clone lrose core from github, build it using ```cmake``` in a temporary location, and install it.
+for the usage. On LINUX, first install the required packages with ```install_linux_packages.py```.
 
-Run:
+These scripts need cmake 3.21 or later, and a version of lrose-core with ```CMakePresets.json```. For older lrose-core releases, use lrose-bootstrap at tag ```pre-cmake-only```.
 
-```
-  checkout_and_build_cmake.py --help
-```
+See also: [Build LROSE automatically using cmake](https://github.com/NCAR/lrose-core/blob/master/docs/build/LROSE_cmake_build.auto.md)
 
-for the usage.
+## Create a source release
+
+See: [Creating an LROSE release](./docs/README_CREATE_RELEASE.md)
 
 ## Create packages using Docker
 

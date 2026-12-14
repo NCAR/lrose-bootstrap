@@ -6,11 +6,17 @@
 #
 # This script performs the following steps:
 #
-#   1. clone lrose-core from git
-#   2. run createCMakeLists.py script to generate CMakeLists.txt files
-#   3. run cmake to create Makefiles
-#   4. perform the build and install
-#   5. check the build
+#   1. clone lrose-core from git, and remove deprecated/
+#   2. run cmake with the preset for the package
+#   3. perform the build and install
+#   4. check the install against the package checklists
+#
+# The package selects the lrose-core CMake preset:
+#   lrose-core -> default
+#   samurai    -> samurai
+#
+# This needs an lrose-core version with CMakePresets.json, and
+# CMake 3.21 or later.
 #
 # You can optionally specify a release date.
 #
@@ -39,7 +45,7 @@ def main():
     thisScriptName = os.path.basename(__file__)
 
     global thisScriptDir
-    thisScriptDir = os.path.dirname(__file__)
+    thisScriptDir = os.path.dirname(os.path.abspath(__file__))
 
     global options
     global package
@@ -88,7 +94,7 @@ def main():
     parser.add_option('--package',
                       dest='package', default='lrose-core',
                       help='Package name. Options are: ' + \
-                      'lrose-core (default), lrose-radx, lrose-cidd, apar, samurai')
+                      'lrose-core (default), samurai')
     parser.add_option('--releaseDate',
                       dest='releaseDate', default='latest',
                       help='Date from which to compute tag for git clone. Applies if --tag is not used.')
@@ -107,10 +113,6 @@ def main():
     parser.add_option('--logDir',
                       dest='logDir', default=logDirDefault,
                       help='Logging dir, default: ' + logDirDefault)
-    parser.add_option('--static',
-                      dest='static', default=False,
-                      action="store_true",
-                      help='use static linking, default is dynamic')
     parser.add_option('--installAllRuntimeLibs',
                       dest='installAllRuntimeLibs', default=False,
                       action="store_true",
@@ -132,68 +134,34 @@ def main():
     parser.add_option('--netcdfPrefix',
                       dest='netcdfPrefix', default=prefixDirDefault,
                       help='Netcdf install directory, default: ' + prefixDirDefault)
-    parser.add_option('--cmake3',
-                      dest='use_cmake3', default=False,
-                      action="store_true",
-                      help='Use cmake3 instead of cmake')
     # parser.add_option('--noRpath',
     #                   dest='noRpath', default=False,
     #                   action="store_true",
     #                   help='Do not set a run path at link time - use this for building rpm packages.')
-    parser.add_option('--withJasper',
-                      dest='withJasper', default=False,
-                      action="store_true",
-                      help='Set if jasper library is installed. This provides support for jpeg compression in grib files.')
     parser.add_option('--verboseMake',
                       dest='verboseMake', default=False,
                       action="store_true",
                       help='Verbose output for make, default is summary')
-    parser.add_option('--iscray',
-                      dest='iscray', default=False,
-                      action="store_true",
-                      help='True if the Cray compiler is used')
-    parser.add_option('--isfujitsu',
-                      dest='isfujitsu', default=False,
-                      action="store_true",
-                      help='True if the Fujitsu compiler is used')
     
     (options, args) = parser.parse_args()
     
-    # sanity check: we could not use Cray and Fujitsu compilers at the same time
-    assert not (options.iscray and options.isfujitsu), "iscray and isfujitsu could not be both True..."
-            
     if (options.verbose):
         options.debug = True
 
     # check package name
 
-    if (options.package != "lrose-core" and
-        options.package != "lrose-radx" and
-        options.package != "lrose-cidd" and
-        options.package != "apar" and
-        options.package != "samurai") :
-        print("ERROR: invalid package name: %s:" % options.package, file=sys.stderr)
-        print("  options: lrose-core, lrose-radx, lrose-cidd, samurai",
-              file=sys.stderr)
-        sys.exit(1)
+    # the package selects the lrose-core CMake preset
 
-    # For Centos 7, use cmake3
+    global cmakePreset
+    presets = { "lrose-core": "default", "samurai": "samurai" }
+    if (options.package not in presets):
+        print("ERROR: invalid package name: %s:" % options.package, file=sys.stderr)
+        print("  options: lrose-core, samurai", file=sys.stderr)
+        sys.exit(1)
+    cmakePreset = presets[options.package]
 
     getOSType()
-    if (osId == "centos" and osVersion == "7"):
-        options.use_cmake3 = True
 
-    # cmake version
-
-    global cmakeExec
-    cmakeExec = 'cmake'
-    if (options.use_cmake3):
-        cmakeExec = 'cmake3'
-    
-    # for CIDD, set to static linkage
-    if (options.package == "lrose-cidd"):
-        options.static = True
-        
     package = options.package
     runtimeLibRelDir = package + "_runtime_libs"
 
@@ -247,7 +215,7 @@ def main():
         print("  releaseDate: ", releaseDate, file=sys.stderr)
         print("  releaseName: ", releaseName, file=sys.stderr)
         print("  releaseTag: ", releaseTag, file=sys.stderr)
-        print("  static: ", options.static, file=sys.stderr)
+        print("  cmakePreset: ", cmakePreset, file=sys.stderr)
         print("  buildDir: ", options.buildDir, file=sys.stderr)
         print("  logDir: ", options.logDir, file=sys.stderr)
         print("  coreDir: ", coreDir, file=sys.stderr)
@@ -261,10 +229,6 @@ def main():
         print("  prefixShareDir: ", prefixShareDir, file=sys.stderr)
         print("  buildNetcdf: ", options.buildNetcdf, file=sys.stderr)
         print("  verboseMake: ", options.verboseMake, file=sys.stderr)
-        print("  use_cmake3: ", options.use_cmake3, file=sys.stderr)
-        print("  cmakeExec: ", cmakeExec, file=sys.stderr)
-        print("  iscray: ", options.iscray, file=sys.stderr)
-        print("  isfujitsu: ", options.isfujitsu, file=sys.stderr)
         
     # create build dir
     
@@ -293,29 +257,19 @@ def main():
     logPath = prepareLogFile("git-checkout");
     gitCheckout()
 
-    # restore legacy Makefiles, if stored as Makefile.legacy
+    # check this lrose-core version uses CMake presets
 
-    logPath = prepareLogFile("restore-legacy-makefiles");
-    restoreLegacyMakefiles()
+    if (not os.path.exists(os.path.join(coreDir, "CMakePresets.json"))):
+        print("ERROR: lrose-core has no CMakePresets.json", file=sys.stderr)
+        print("  This script needs an lrose-core version with CMake presets.",
+              file=sys.stderr)
+        print("  For older versions, use lrose-bootstrap at tag pre-cmake-only.",
+              file=sys.stderr)
+        sys.exit(1)
 
-    # install the distribution-specific makefiles
+    # remove code that is not built
 
-    if (options.package != "lrose-core"):
-        logPath = prepareLogFile("install-package-makefiles");
-        os.chdir(codebaseDir)
-        scriptPath = "../build/scripts/installPackageMakefiles.py"
-        shellCmd(scriptPath + " --debug --package " + package)
-
-    # trim libs and apps to those required by distribution makefiles
-
-    trimToMakefiles("libs")
-    trimToMakefiles("apps")
-
-    # create the CMakeLists files
-
-    if (options.package != "lrose-core"):
-        logPath = prepareLogFile("create-CMakeLists-files");
-        createCMakeLists()
+    shutil.rmtree(os.path.join(coreDir, "deprecated"), ignore_errors=True)
 
     # create the release information file
     
@@ -340,9 +294,8 @@ def main():
     # to the binary install dir:
     #     bin/${package}_runtime_libs
 
-    os.chdir(codebaseDir)
     if (options.installAllRuntimeLibs):
-        scriptPath = "../build/scripts/installOriginLibFiles.py"
+        scriptPath = os.path.join(thisScriptDir, "installOriginLibFiles.py")
         cmd = scriptPath + \
               " --binDir " + prefixBinDir + \
               " --relDir " + runtimeLibRelDir
@@ -352,7 +305,7 @@ def main():
             cmd = cmd + " --debug"
         shellCmd(cmd)
     elif (options.installLroseRuntimeLibs):
-        scriptPath = "../build/scripts/installOriginLroseLibs.py"
+        scriptPath = os.path.join(thisScriptDir, "installOriginLroseLibs.py")
         cmd = scriptPath + \
               " --binDir " + prefixBinDir + \
               " --libDir " + prefixLibDir + \
@@ -418,23 +371,6 @@ def createBuildDir():
     os.makedirs(options.buildDir, exist_ok=True)
 
 ########################################################################
-# Restore the legacy Makefiles in lrose-core, if needed.
-#
-# Newer lrose-core versions store the legacy Makefiles as
-# Makefile.legacy. The steps that follow (package makefiles, trimming
-# by SUB_DIRS, createCMakeLists.py) still read Makefiles, so restore them.
-# Older versions do not have the restore script, so this does nothing.
-
-def restoreLegacyMakefiles():
-
-    restoreScript = os.path.join(coreDir, "build", "cmake",
-                                 "restoreLegacyMakefiles.py")
-    if (not os.path.exists(restoreScript)):
-        return
-    os.chdir(coreDir)
-    shellCmd(restoreScript + " --restore")
-
-########################################################################
 # check out repos from git
 
 def gitCheckout():
@@ -463,53 +399,6 @@ def gitCheckout():
         shellCmd("git clone https://github.com/NCAR/lrose-displays")
 
 ########################################################################
-# create CMakeLists files
-
-def createCMakeLists():
-
-    os.chdir(corebaseDir)
-
-    staticStr = " "
-    if (options.static):
-        staticStr = " --static "
-
-    m32Str = " "
-    if (options.package == "lrose-cidd"):
-        m32Str = " --m32 "
-
-    withJasperStr = " "
-    if (options.withJasper):
-        withJasperStr = " --withJasper "
-    
-    verboseMakeStr = " "
-    if (options.verboseMake):
-        verboseMakeStr = " --verboseMake "
-    
-    debugStr = " "
-    if (options.verbose):
-        debugStr = " --verbose "
-    elif (options.debug):
-        debugStr = " --debug "
-
-    dependDirsStr = ""
-    if (options.buildNetcdf):
-        dependDirsStr = " --dependDirs " + options.netcdfPrefix + " "
-
-    iscrayStr = ""
-    if (options.iscray):
-       iscrayStr = " --iscray "
-
-    isfujitsuStr = ""
-    if (options.isfujitsu):
-       isfujitsuStr = " --isfujitsu "
-            
-    shellCmd("./build/cmake/createCMakeLists.py " +
-             debugStr + staticStr + verboseMakeStr +
-             withJasperStr + dependDirsStr + m32Str +
-             " --prefix " + prefixDir + iscrayStr +
-             isfujitsuStr)
-
-########################################################################
 # write release information file
 
 def createReleaseInfoFile():
@@ -534,136 +423,21 @@ def createReleaseInfoFile():
     info.close()
 
 ########################################################################
-# get string value based on search key
-# the string may span multiple lines
-#
-# Example of keys: SRCS, SUB_DIRS, MODULE_NAME, TARGET_FILE
-#
-# value is returned
-
-def getValueListForKey(path, key):
-
-    valueList = []
-
-    try:
-        fp = open(path, 'r')
-    except IOError as e:
-        #if (options.verbose):
-        #    print("ERROR - ", thisScriptName, file=sys.stderr)
-        #    print("  Cannot open file:", path, file=sys.stderr)
-        return valueList
-
-    lines = fp.readlines()
-    fp.close()
-
-    foundKey = False
-    multiLine = ""
-    for line in lines:
-        if (foundKey == False):
-            if (line[0] == '#'):
-                continue
-        if (line.find(key) >= 0):
-            foundKey = True
-            multiLine = multiLine + line
-            if (line.find("\\") < 0):
-                break;
-        elif (foundKey):
-            if (line[0] == '#'):
-                break
-            if (len(line) < 2):
-                break
-            multiLine = multiLine + line;
-            if (line.find("\\") < 0):
-                break;
-
-    if (foundKey == False):
-        return valueList
-
-    multiLine = multiLine.replace(key, " ")
-    multiLine = multiLine.replace("=", " ")
-    multiLine = multiLine.replace("\t", " ")
-    multiLine = multiLine.replace("\\", " ")
-    multiLine = multiLine.replace("\r", " ")
-    multiLine = multiLine.replace("\n", " ")
-
-    toks = multiLine.split(' ')
-    for tok in toks:
-        if (len(tok) > 0):
-            valueList.append(tok)
-
-    return valueList
-
-########################################################################
-# Trim libs and apps to those required by distribution
-
-def trimToMakefiles(subDir):
-
-    if (options.verbose):
-        print("Trimming unneeded dirs, subDir: " + subDir, file=logFp)
-
-    # get list of subdirs in makefile
-
-    dirPath = os.path.join(codebaseDir, subDir)
-    os.chdir(dirPath)
-
-    # need to allow upper and lower case Makefile (makefile or Makefile)
-    subNameList = getValueListForKey("makefile", "SUB_DIRS")
-    if not subNameList:
-        if (options.verbose):
-            print("Trying uppercase Makefile ... ", file=logFp)
-        subNameList = getValueListForKey("Makefile", "SUB_DIRS")
-    
-    for subName in subNameList:
-        if (os.path.isdir(subName)):
-            if (options.verbose):
-                print("  need sub dir: " + subName, file=logFp)
-            
-    # get list of files in subDir
-
-    entries = os.listdir(dirPath)
-    for entry in entries:
-        theName = os.path.join(dirPath, entry)
-        if (options.verbose):
-            print("considering: " + theName, file=logFp)
-        if (entry == "perl5") or (entry == "scripts") or (entry == "include"):
-            # always keep scripts directories
-            continue
-        if (entry == "images") or (entry == "resources"):
-            # always keep QT resources
-            continue
-        if (os.path.isdir(theName)):
-            if (entry not in subNameList):
-                if (options.verbose):
-                    print("discarding it", file=logFp)
-                shutil.rmtree(theName)
-            else:
-                if (options.verbose):
-                    print("keeping it and recursing", file=logFp)
-                # check this child's required subdirectories (recurse)
-                trimToMakefiles(os.path.join(subDir, entry))
-
-########################################################################
 # build netCDF
 
 def buildNetcdf():
 
     os.chdir(netcdfDir)
 
-    if (package == "lrose-cidd"):
-        shellCmd("./build_and_install_netcdf.cidd_linux32 -x " + prefixDir)
+    if sys.platform == "darwin":
+        shellCmd("./build_and_install_netcdf.osx -x " + prefixDir)
     else:
-        if sys.platform == "darwin":
-            shellCmd("./build_and_install_netcdf.osx -x " + prefixDir)
-        else:
-            shellCmd("./build_and_install_netcdf -x " + prefixDir)
+        shellCmd("./build_and_install_netcdf -x " + prefixDir)
 
-    if (package == "lrose-cidd"):
-        shellCmd("./build_and_install_netcdf.cidd_linux32 -x " + options.netcdfPrefix)
+    if sys.platform == "darwin":
+        shellCmd("./build_and_install_netcdf.osx -x " + options.netcdfPrefix)
     else:
-        if sys.platform == "darwin":
-            shellCmd("./build_and_install_netcdf.osx -x " + options.netcdfPrefix)
-        else:
-            shellCmd("./build_and_install_netcdf -x " + options.netcdfPrefix)
+        shellCmd("./build_and_install_netcdf -x " + options.netcdfPrefix)
 
 ########################################################################
 # build package
@@ -698,34 +472,30 @@ def buildPackage():
     cmd = "env"
     shellCmd(cmd)
 
-    # create build dir, run cmake there
-    
-    logPath = prepareLogFile("run-cmake");
-    cmakeBuildDir = os.path.join(coreDir, "cmake_build_dir")
-    os.makedirs(cmakeBuildDir, exist_ok=True)
-    os.chdir(cmakeBuildDir)
+    # configure with the package preset, out of source
 
-    cmd = cmakeExec
+    logPath = prepareLogFile("run-cmake");
+    cmakeBuildDir = os.path.join(coreDir, "_build", cmakePreset)
+    os.chdir(coreDir)
+
+    cmd = "cmake -S . -B " + cmakeBuildDir
+    cmd = cmd + " --preset " + cmakePreset
     cmd = cmd + " -DCMAKE_INSTALL_PREFIX=" + prefixDir
     cmd = cmd + " -DCMAKE_BUILD_TYPE=" + options.buildType
-    cmd = cmd + " -DLDFLAGS=" + prefixLibDir
-    cmd = cmd + " .."
     shellCmd(cmd)
     
     # perform the build
 
     logPath = prepareLogFile("do-build");
-    cmd = "make -j 8"
+    cmd = "cmake --build " + cmakeBuildDir + " -j 8"
     if (options.verboseMake):
-        cmd = cmd + " VERBOSE=1"
+        cmd = cmd + " --verbose"
     shellCmd(cmd)
 
     # install
 
     logPath = prepareLogFile("do-install");
-    cmd = "make -j 8 install/strip"
-    if (options.verboseMake):
-        cmd = cmd + " VERBOSE=1"
+    cmd = "cmake --install " + cmakeBuildDir + " --strip"
     shellCmd(cmd)
 
 ########################################################################
@@ -741,10 +511,6 @@ def doShareInstall():
     shellCmd("rsync -av release_notes " + prefixDir)
     shellCmd("rsync -av docs " + prefixDir)
 
-    if (package == "lrose-cidd"):
-        shellCmd("rsync -av ./codebase/apps/cidd/src/CIDD/scripts " +
-                 prefixDir)
-
     # install color scales
 
     if (os.path.isdir(displaysDir)):
@@ -756,15 +522,15 @@ def doShareInstall():
 
 def checkInstall():
 
-    os.chdir(coreDir)
+    os.chdir(thisScriptDir)
     print(("============= Checking libs for " + package + " ============="))
-    shellCmd("./build/scripts/checkLibs.py" + \
+    shellCmd("./checkLibs.py" + \
              " --prefix " + prefixDir + \
              " --package " + package)
     print("====================================================")
 
     print(("============= Checking apps for " + package + " ============="))
-    shellCmd("./build/scripts/checkApps.py" + \
+    shellCmd("./checkApps.py" + \
              " --prefix " + prefixDir + \
              " --package " + package)
     print("====================================================")
