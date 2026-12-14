@@ -1,0 +1,245 @@
+#! /bin/bash
+
+###########################################################
+# Test the samurai-only build of lrose-core in a minimal container,
+# then build samurai against it.
+#
+# Purpose: check that the lrose-core 'samurai' CMake preset needs only
+# a compiler, CMake, netCDF, HDF5, zlib and bzip2, as on an HPC system
+# (e.g. Derecho), before trying it there. So this starts from a bare
+# OS image, not the custom/<os> images, which have every package.
+#
+# Two stages, each installing only what it needs:
+#   1. lrose-core: compiler, make, cmake, git, netCDF, HDF5, zlib,
+#      bzip2 (python3 only to run the checklists). No Qt or X11; the
+#      log lists what the packages pulled in, to confirm. pkg-config,
+#      which the netCDF / HDF5 dev packages pull in, is removed before
+#      the build.
+#      Configure with --preset samurai, build, install, then run
+#      checkLibs.py and checkApps.py for the samurai package.
+#   2. samurai: add what samurai's own CMake requires (pkg-config,
+#      FFTW; OpenMP comes with gcc), then build and install samurai
+#      against the lrose-core install.
+#
+# Like run_branch_build_test: a named container, logs mounted from the
+# host, BUILD_STATUS in the log dir, and the container kept running on
+# failure for inspection. See docs/README_DOCKER_DEBUGGING.md.
+#
+# The build starts in the background; this script returns at once.
+
+function usage() {
+    echo
+    echo "Test the samurai-only lrose-core build in a minimal container"
+    echo "Usage:"
+    echo "  $scriptName [options below]"
+    echo "  -h   :  help"
+    echo "  -i ? :  base image (default ${image})"
+    echo "          dnf-based (Rocky, Alma, Oracle, Fedora) or"
+    echo "          apt-based (Debian, Ubuntu)"
+    echo "  -b ? :  lrose-bootstrap branch, for the checklists (default ${bootstrap_branch})"
+    echo "  -c ? :  lrose-core branch or tag (default: same as -b)"
+    echo "  -s ? :  samurai branch (default ${samurai_branch})"
+    echo "  -o ? :  host dir for logs (default ~/docker-tests/<name>)"
+    echo "  -n   :  remove the container when the build ends, even on failure"
+    echo
+    echo "The container is named lrose-samurai-min-<image>, with ':' and '/' as '-'."
+    echo
+}
+
+scriptName=$(basename $0)
+
+image=rockylinux:9
+bootstrap_branch=cmake-legacy-makefiles
+core_tag=
+samurai_branch=master
+out_dir=
+keep_on_failure=true
+
+while getopts hi:b:c:s:o:n OPT; do
+    case "$OPT" in
+        h) usage; exit 0 ;;
+        i) image=$OPTARG ;;
+        b) bootstrap_branch=$OPTARG ;;
+        c) core_tag=$OPTARG ;;
+        s) samurai_branch=$OPTARG ;;
+        o) out_dir=$OPTARG ;;
+        n) keep_on_failure=false ;;
+        \?) echo "Problems with command line usage"; usage; exit 1 ;;
+    esac
+done
+
+core_tag=${core_tag:-$bootstrap_branch}
+name=lrose-samurai-min-$(echo ${image} | tr ':/' '--')
+out_dir=${out_dir:-$HOME/docker-tests/${name}}
+log_dir=${out_dir}/logs
+
+if ! docker image inspect ${image} > /dev/null 2>&1; then
+    echo "Pulling image: ${image}"
+    docker pull ${image} || exit 1
+fi
+
+# One test per container name: an old container (perhaps kept for
+# inspection after a failure) must be removed deliberately.
+
+if docker container inspect ${name} > /dev/null 2>&1; then
+    echo "ERROR - container ${name} already exists."
+    echo "  Remove it first: docker rm -f ${name}"
+    exit 1
+fi
+
+mkdir -p ${log_dir}
+rm -f ${log_dir}/BUILD_STATUS
+
+# The script run inside the container. Values are passed in the
+# environment, not pasted into the text, to avoid quoting problems.
+#
+# Ownership: the container runs as root, so its files in the mounted
+# log dir are chowned to the host user when the build ends, success or
+# failure.
+#
+# BUILD_STATUS records the result: 'running', then 'passed' or
+# 'failed (exit N) in <stage>'.
+
+read -r -d '' inner_script <<'EOF'
+status_file=/logs/BUILD_STATUS
+fix_owner() { chown -R ${HOST_UID}:${HOST_GID} /logs; }
+echo running > ${status_file}; fix_owner
+
+prefix=/usr/local/lrose
+export LROSE_INSTALL_DIR=${prefix}
+stage=setup
+
+# Package names differ between the dnf and apt families. EPEL (and CRB,
+# for HDF5's dependencies) provides netCDF and HDF5 on RHEL clones.
+
+if command -v dnf > /dev/null; then
+  pm=dnf
+  core_pkgs="gcc-c++ make cmake git netcdf-devel hdf5-devel zlib-devel bzip2-devel python3"
+  samurai_pkgs="pkgconf-pkg-config fftw-devel"
+  list_installed() { rpm -qa --qf '%{NAME}\n' | sort; }
+  pm_setup() {
+    # ID, not a text search: RHEL clones list fedora in ID_LIKE
+    if [ "$(. /etc/os-release; echo ${ID})" != fedora ]; then
+      dnf install -y dnf-plugins-core epel-release &&
+        { dnf config-manager --set-enabled crb 2>/dev/null ||
+          dnf config-manager --set-enabled ol$(rpm -E %rhel)_codeready_builder; }
+    fi
+  }
+  pm_install() { dnf install -y "$@"; }
+  remove_pkgconfig() { rpm -e --nodeps $(rpm -qa 'pkgconf*' 'pkgconfig*'); }
+else
+  pm=apt
+  export DEBIAN_FRONTEND=noninteractive
+  core_pkgs="g++ make cmake git ca-certificates libnetcdf-dev libhdf5-dev zlib1g-dev libbz2-dev python3"
+  samurai_pkgs="pkg-config libfftw3-dev"
+  list_installed() { dpkg-query -W -f '${Package}\n' | sort; }
+  pm_setup() { apt-get update -y; }
+  pm_install() { apt-get install -y --no-install-recommends "$@"; }
+  remove_pkgconfig() {
+    dpkg --remove --force-depends $(dpkg-query -W -f '${Package}\n' 'pkg-config' 'pkgconf*' 2>/dev/null);
+  }
+fi
+
+# What a stage's packages pulled in that matters to the test: tools or
+# libraries the samurai preset is meant to do without.
+
+report_extras() {
+  echo "---- installed after $1: pkg-config / Qt / X11 packages:"
+  list_installed | grep -iE '^(pkgconf|pkg-config)|qt[56]|^libx11|^libX11' || echo "     (none)"
+}
+
+run_stages() {
+  set -x
+  cat /etc/os-release
+
+  stage=lrose-core-packages
+  pm_setup && pm_install ${core_pkgs} || return 1
+  report_extras "lrose-core packages"
+
+  # The netCDF / HDF5 dev packages pull in pkg-config. Remove it (only
+  # it, not what depends on it) so the lrose-core build shows it does
+  # not need pkg-config; samurai's stage installs it again.
+  remove_pkgconfig
+  if command -v pkg-config > /dev/null; then
+    echo "ERROR - pkg-config still installed"; return 1
+  fi
+  echo "---- pkg-config removed for the lrose-core build"
+  gcc --version | head -1; cmake --version | head -1
+
+  stage=lrose-core-build
+  mkdir -p /tmp/build && cd /tmp/build &&
+    git clone --depth 1 -b ${CORE_TAG} https://github.com/NCAR/lrose-core &&
+    cd lrose-core && git log -1 --oneline &&
+    cmake --preset samurai -DCMAKE_INSTALL_PREFIX=${prefix} &&
+    cmake --build _build/samurai -j 8 &&
+    cmake --install _build/samurai || return 1
+
+  stage=lrose-core-check
+  cd /tmp/build &&
+    git clone --depth 1 -b ${BOOTSTRAP_BRANCH} https://github.com/NCAR/lrose-bootstrap &&
+    cd lrose-bootstrap/scripts &&
+    ./checkLibs.py --prefix ${prefix} --package samurai &&
+    ./checkApps.py --prefix ${prefix} --package samurai || return 1
+  ls ${prefix}/lib ${prefix}/bin
+
+  stage=samurai-packages
+  pm_install ${samurai_pkgs} || return 1
+  report_extras "samurai packages"
+
+  stage=samurai-build
+  cd /tmp/build &&
+    git clone --depth 1 -b ${SAMURAI_BRANCH} https://github.com/mmbell/samurai &&
+    cd samurai && git log -1 --oneline &&
+    cmake -S . -B build -DCMAKE_INSTALL_PREFIX=${prefix} &&
+    cmake --build build -j 8 &&
+    cmake --install build || return 1
+
+  stage=samurai-check
+  ldd ${prefix}/bin/samurai
+  ! ldd ${prefix}/bin/samurai | grep -q "not found"
+}
+
+run_stages > >(tee /logs/container.log) 2>&1
+rc=$?
+sleep 1   # let tee finish writing
+
+if [ ${rc} -eq 0 ]; then
+  echo passed > ${status_file}
+else
+  echo "failed (exit ${rc}) in ${stage}" > ${status_file}
+fi
+fix_owner
+echo "BUILD $(cat ${status_file})"
+
+if [ ${rc} -ne 0 -a "${KEEP_ON_FAILURE}" = true ]; then
+  echo "Container kept for inspection; build tree in /tmp/build"
+  sleep infinity
+fi
+exit ${rc}
+EOF
+
+rm_opt=
+if [ "${keep_on_failure}" = false ]; then
+    rm_opt=--rm
+fi
+
+docker run -d ${rm_opt} --name ${name} \
+    -v ${log_dir}:/logs \
+    -e HOST_UID=$(id -u) -e HOST_GID=$(id -g) \
+    -e BOOTSTRAP_BRANCH=${bootstrap_branch} \
+    -e CORE_TAG=${core_tag} \
+    -e SAMURAI_BRANCH=${samurai_branch} \
+    -e KEEP_ON_FAILURE=${keep_on_failure} \
+    ${image} bash -c "${inner_script}" > /dev/null || exit 1
+
+echo "Started container: ${name}"
+echo "  image:             ${image}"
+echo "  lrose-core tag:    ${core_tag}"
+echo "  bootstrap branch:  ${bootstrap_branch}"
+echo "  samurai branch:    ${samurai_branch}"
+echo "  logs on host:      ${log_dir}"
+echo
+echo "Watch:    tail -f ${log_dir}/container.log"
+echo "Status:   cat ${log_dir}/BUILD_STATUS"
+echo "Enter:    docker exec -it ${name} bash"
+echo "Remove:   docker rm -f ${name}"
