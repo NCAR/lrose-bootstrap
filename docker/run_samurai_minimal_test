@@ -38,7 +38,7 @@ function usage() {
     echo "          zypper-based (openSUSE Leap, uses gcc 12) or"
     echo "          apt-based (Debian, Ubuntu)"
     echo "  -b ? :  lrose-bootstrap branch, for the checklists (default ${bootstrap_branch})"
-    echo "  -c ? :  lrose-core branch or tag (default: same as -b)"
+    echo "  -c ? :  lrose-core branch or tag (default ${core_tag})"
     echo "  -s ? :  samurai branch (default ${samurai_branch})"
     echo "  -o ? :  host dir for logs (default ~/docker-tests/<name>)"
     echo "  -n   :  remove the container when the build ends, even on failure"
@@ -50,8 +50,8 @@ function usage() {
 scriptName=$(basename $0)
 
 image=rockylinux:9
-bootstrap_branch=cmake-legacy-makefiles
-core_tag=
+bootstrap_branch=main
+core_tag=master
 samurai_branch=master
 out_dir=
 keep_on_failure=true
@@ -69,7 +69,6 @@ while getopts hi:b:c:s:o:n OPT; do
     esac
 done
 
-core_tag=${core_tag:-$bootstrap_branch}
 name=lrose-samurai-min-$(echo ${image} | tr ':/' '--')
 out_dir=${out_dir:-$HOME/docker-tests/${name}}
 log_dir=${out_dir}/logs

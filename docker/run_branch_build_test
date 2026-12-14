@@ -27,7 +27,7 @@ function usage() {
     echo "  -v ? :  os_version, e.g. 9 (default ${os_version})"
     echo "  -p ? :  package: lrose-core or samurai (default ${lrose_pkg})"
     echo "  -b ? :  lrose-bootstrap branch (default ${bootstrap_branch})"
-    echo "  -c ? :  lrose-core branch or tag (default: same as -b)"
+    echo "  -c ? :  lrose-core branch or tag (default ${core_tag})"
     echo "  -e ? :  extra args for do_build_all_cmake.py (default '${extra_args}')"
     echo "  -o ? :  host dir for logs (default ~/docker-tests/<name>)"
     echo "  -n   :  remove the container when the build ends, even on failure"
@@ -42,8 +42,8 @@ scriptName=$(basename $0)
 os_type=rockylinux
 os_version=9
 lrose_pkg=lrose-core
-bootstrap_branch=cmake-legacy-makefiles
-core_tag=
+bootstrap_branch=main
+core_tag=master
 extra_args="--fractl --samurai"
 out_dir=
 keep_on_failure=true
@@ -63,7 +63,6 @@ while getopts ht:v:p:b:c:e:o:n OPT; do
     esac
 done
 
-core_tag=${core_tag:-$bootstrap_branch}
 image=custom/${os_type}:${os_version}
 name=lrose-test-${os_type}${os_version}-${lrose_pkg}
 out_dir=${out_dir:-$HOME/docker-tests/${name}}
