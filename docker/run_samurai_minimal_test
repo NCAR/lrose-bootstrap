@@ -34,7 +34,8 @@ function usage() {
     echo "  $scriptName [options below]"
     echo "  -h   :  help"
     echo "  -i ? :  base image (default ${image})"
-    echo "          dnf-based (Rocky, Alma, Oracle, Fedora) or"
+    echo "          dnf-based (Rocky, Alma, Oracle, Fedora),"
+    echo "          zypper-based (openSUSE Leap, uses gcc 12) or"
     echo "          apt-based (Debian, Ubuntu)"
     echo "  -b ? :  lrose-bootstrap branch, for the checklists (default ${bootstrap_branch})"
     echo "  -c ? :  lrose-core branch or tag (default: same as -b)"
@@ -109,8 +110,11 @@ prefix=/usr/local/lrose
 export LROSE_INSTALL_DIR=${prefix}
 stage=setup
 
-# Package names differ between the dnf and apt families. EPEL (and CRB,
-# for HDF5's dependencies) provides netCDF and HDF5 on RHEL clones.
+# Package names differ between the dnf, zypper and apt families. EPEL
+# (and CRB, for HDF5's dependencies) provides netCDF and HDF5 on RHEL
+# clones. On SUSE the default gcc is 7, so gcc 12 is installed and used
+# through CC/CXX, as on an HPC system (e.g. Derecho, SLES 15) where a
+# newer gcc comes from a module.
 
 if command -v dnf > /dev/null; then
   pm=dnf
@@ -126,7 +130,16 @@ if command -v dnf > /dev/null; then
     fi
   }
   pm_install() { dnf install -y "$@"; }
-  remove_pkgconfig() { rpm -e --nodeps $(rpm -qa 'pkgconf*' 'pkgconfig*'); }
+  remove_pkgconfig() { rpm_remove_nodeps 'pkgconf*' 'pkgconfig*'; }
+elif command -v zypper > /dev/null; then
+  pm=zypper
+  core_pkgs="gcc12-c++ make cmake git netcdf-devel hdf5-devel zlib-devel libbz2-devel python3"
+  samurai_pkgs="pkg-config fftw3-devel"
+  export CC=gcc-12 CXX=g++-12
+  list_installed() { rpm -qa --qf '%{NAME}\n' | sort; }
+  pm_setup() { zypper --non-interactive refresh; }
+  pm_install() { zypper --non-interactive install --no-recommends "$@"; }
+  remove_pkgconfig() { rpm_remove_nodeps 'pkg-config*' 'pkgconf*'; }
 else
   pm=apt
   export DEBIAN_FRONTEND=noninteractive
@@ -136,9 +149,19 @@ else
   pm_setup() { apt-get update -y; }
   pm_install() { apt-get install -y --no-install-recommends "$@"; }
   remove_pkgconfig() {
-    dpkg --remove --force-depends $(dpkg-query -W -f '${Package}\n' 'pkg-config' 'pkgconf*' 2>/dev/null);
+    local pkgs=$(dpkg-query -W -f '${db:Status-Abbrev} ${Package}\n' 'pkg-config' 'pkgconf*' 2>/dev/null |
+                 awk '/^ii/{print $2}')
+    [ -z "${pkgs}" ] || dpkg --remove --force-depends ${pkgs}
   }
 fi
+
+# Remove the rpm packages matching the patterns, but not the packages
+# that depend on them. Nothing to do if none is installed.
+
+rpm_remove_nodeps() {
+  local pkgs=$(rpm -qa "$@")
+  [ -z "${pkgs}" ] || rpm -e --nodeps ${pkgs}
+}
 
 # What a stage's packages pulled in that matters to the test: tools or
 # libraries the samurai preset is meant to do without.
@@ -164,7 +187,7 @@ run_stages() {
     echo "ERROR - pkg-config still installed"; return 1
   fi
   echo "---- pkg-config removed for the lrose-core build"
-  gcc --version | head -1; cmake --version | head -1
+  ${CXX:-g++} --version | head -1; cmake --version | head -1
 
   stage=lrose-core-build
   mkdir -p /tmp/build && cd /tmp/build &&
