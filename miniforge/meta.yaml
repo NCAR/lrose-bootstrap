@@ -72,7 +72,6 @@ requirements:
     - qt6-networkauth
     {% endif %}
     {% if linux %}
-    - qt6-wayland
     - libgl-devel
     - libopengl-devel
     {% endif %}
@@ -121,7 +120,6 @@ run:
     - qt6-networkauth
     {% endif %}
     {% if linux %}
-    - qt6-wayland
     - libgl-devel
     - libopengl-devel
     {% endif %}
