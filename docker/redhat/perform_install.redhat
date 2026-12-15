@@ -15,11 +15,11 @@ function usage() {
     echo "  -h   :  help"
     echo "  -d   :  turn debugging on"
     echo "  -p ? :  set lrose_pkg"
-    echo "          e.g. lrose-core, lrose-radx, lrose-cidd"
+    echo "          e.g. lrose-core, samurai"
     echo "  -t ? :  set os_type"
-    echo "          e.g. centos, fedora"
+    echo "          e.g. rockylinux, fedora"
     echo "  -v ? :  set os_version"
-    echo "          e.g. 7 for centos 7, 29 for fedora 29"
+    echo "          e.g. 9 for rockylinux 9, 42 for fedora 42"
     echo "  -n ? :  set rpm name"
     echo "  -l ? :  set log name"
     echo
@@ -27,8 +27,8 @@ function usage() {
 
 scriptName=$(basename $0)
 
-os_type=centos
-os_version=7
+os_type=rockylinux
+os_version=9
 lrose_pkg=lrose-core
 debug=true
 rpm_name=unknown
@@ -143,12 +143,7 @@ echo ""
 
 # check that RadxPrint runs
 
-if [ -f "/usr/local/cidd/bin/CIDD" ]
-then
-  /usr/local/cidd/bin/CIDD -h > $logPath 2>&1
-else
-  /usr/local/lrose/bin/RadxPrint -h > $logPath 2>&1
-fi
+/usr/local/lrose/bin/RadxPrint -h > $logPath 2>&1
 
 # add write permissions since this is created by root
 # and we need to remove them from the cross-mount later

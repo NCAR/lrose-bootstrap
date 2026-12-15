@@ -1,4 +1,4 @@
-# Building RPM packages for RedHat-based OSs (RHEL, CENTOS, FEDORA)
+# Building RPM packages for RedHat-based OSs (RHEL, FEDORA)
 
 ## Building RPMS using Docker
 
@@ -8,7 +8,6 @@ To make use of these you will need to install docker.
 
 These builds have been tested on the following versions:
 
-  * centos 7, 8
   * almalinux 9, 10
   * rockylinux 9, 10
   * fedora 27 - 45

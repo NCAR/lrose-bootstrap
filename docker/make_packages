@@ -74,8 +74,3 @@ done
 #./suse/make_package.suse -t opensuse -v latest   -p ${lrose_pkg} -r ${release_date}
 #./suse/make_package.suse -t opensuse -v leap     -p ${lrose_pkg} -r ${release_date}
 
-#./redhat/make_package.redhat -t centos -v latest  -p ${lrose_pkg} -r ${release_date}
-#./redhat/make_package.redhat -t centos -v 8  -p ${lrose_pkg} -r ${release_date}
-#./redhat/make_package.redhat -t centos -v 7  -p ${lrose_pkg} -r ${release_date}
-#./redhat/make_package.redhat -t centos -v 6  -p ${lrose_pkg} -r ${release_date}
-

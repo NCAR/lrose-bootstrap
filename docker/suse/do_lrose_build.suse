@@ -15,7 +15,7 @@ function usage() {
     echo "  -h   :  help"
     echo "  -d   :  turn debugging on"
     echo "  -p ? :  set lrose_pkg"
-    echo "          e.g. lrose-core, lrose-radx, lrose-cidd"
+    echo "          e.g. lrose-core, samurai"
     echo "  -r ? :  set release_date"
     echo "          e.g. latest, 20190105"
     echo "  -t ? :  set os_type"
@@ -93,12 +93,7 @@ echo "#" >> ${DockerfilePath}
 
 # append the body of the Dockerfile
 
-if [ "$lrose_pkg" = "cidd" ]
-then
-  cat Dockerfile.suse.build.cidd >> ${DockerfilePath}
-else
-  cat Dockerfile.suse.build >> ${DockerfilePath}
-fi
+cat Dockerfile.suse.build >> ${DockerfilePath}
 
 # remove old image if present
 

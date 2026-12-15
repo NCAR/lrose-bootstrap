@@ -99,7 +99,7 @@ image=build.${lrose_pkg}/${os_type}:${os_version}
 # use -v to cross-mount the pkgs directory and
 # scripts directory into the container
 
-docker run \
+docker run --rm \
     -v ${scriptsDir}:/scripts \
     -v ${pkgDir}:/pkgDir \
     $image \

@@ -97,7 +97,7 @@ image=docker.io/${os_type}:${os_version}
 
 # install the container and test an app from it
 
-docker run \
+docker run --rm \
     -v ${scriptsDir}:/scripts \
     -v ${pkgDir}:/pkgDir \
     ${image} \
