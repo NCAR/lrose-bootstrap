@@ -79,9 +79,11 @@ requirements:
     - pyopengl
     - glfw
     {% endif %}
-run:
-    - numpy 1.26
-    - libcxx
+  run:
+    # Most runtime libraries are added automatically, from the
+    # run_exports of the host packages above. Build-only packages
+    # (compilers, flex, *-devel, X11 headers and macros) do not belong
+    # here.
     - libpng
     - libtiff
     - libzip
@@ -90,11 +92,6 @@ run:
     - expat
     - libcurl
     - openmpi
-    {% if linux or osx %}
-    - flex
-    {% elif win %}
-    - winflexbison
-    {% endif %}
     - fftw
     - hdf5
     - libnetcdf
@@ -103,10 +100,8 @@ run:
     - xorg-libxext
     - xorg-libxpm
     - xorg-libxau
-    - xorg-libxaw
-    - xorg-xauth
+    - xorg-xauth  # for X11 forwarding over ssh
     - xorg-libxt
-    - xorg-xtrans
     - qt6-main
     - qt6-charts
     - qt6-graphs
@@ -115,15 +110,8 @@ run:
     - qt6-datavis3d
     - qt6-multimedia
     {% if linux or win %}
-    - xorg-font-util
-    - xorg-xbitmaps
     - qt6-networkauth
     {% endif %}
-    {% if linux %}
-    - libgl-devel
-    - libopengl-devel
-    {% endif %}
-    - libstdcxx-ng  # or other C++ runtime libraries
 
 test:
   # List of commands to run after the build to validate it
