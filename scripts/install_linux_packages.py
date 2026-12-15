@@ -44,10 +44,6 @@ def main():
                       dest='verbose', default=False,
                       action="store_true",
                       help='Set verbose debugging on')
-    parser.add_option('--cidd32',
-                      dest='cidd32', default=False,
-                      action="store_true",
-                      help='Install 32-bit dependencies for CIDD apps')
     parser.add_option('--osFile',
                       dest='osFile', default="/etc/os-release",
                       help='OS file path')
@@ -75,7 +71,6 @@ def main():
     print("Running", thisScriptName, file=sys.stderr)
     print(" ", dateTimeStr, file=sys.stderr)
     print("  OS file: ", options.osFile, file=sys.stderr)
-    print("  cidd32: ", options.cidd32, file=sys.stderr)
     print("  Installing dependencies for LROSE", file=sys.stderr)
     print("  OS type: ", osType, file=sys.stderr)
     print("  OS version: ", osVersion, file=sys.stderr)
@@ -83,13 +78,7 @@ def main():
 
     # install the relevant packages
 
-    if (osType == "centos"):
-        print("=====>> OS type: ", osType, file=sys.stderr)
-        if (int(osVersion) == 6):
-            installPackagesCentos6()
-        else:
-            installPackagesCentos7()
-    elif (osType == "almalinux"):
+    if (osType == "almalinux"):
         print("=====>> OS type: ", osType, file=sys.stderr)
         if (int(osVersion) == 8):
             installPackagesRh8()
@@ -145,111 +134,6 @@ def main():
     sys.exit(0)
 
 ########################################################################
-# install packages for CENTOS 6
-
-def installPackagesCentos6():
-
-    print("====>> running installPackagesCentos6()", file=sys.stderr)
-
-    # install epel
-
-    shellCmd("yum install -y epel-release")
-
-    # install main packages
-
-    shellCmd("yum install -y tcsh wget git tkcvs " +
-             "emacs rsync perl python " +
-             "m4 make cmake libtool autoconf automake " +
-             "gcc gcc-c++ gcc-gfortran glibc-devel " +
-             "libX11-devel libXext-devel " +
-             "libpng-devel libtiff-devel zlib-devel " +
-             "expat-devel libcurl-devel " +
-             "flex-devel fftw3-devel " +
-             "bzip2-devel qt5-qtbase-devel qt5-qtdeclarative-devel " +
-             "hdf5-devel netcdf-devel " +
-             "xorg-x11-xauth xorg-x11-apps " +
-             "rpm-build redhat-rpm-config " +
-             "rpm-devel rpmdevtools ")
-
-    # install required 32-bit packages for CIDD
-
-    if (options.cidd32):
-        shellCmd("yum install -y " +
-                 "xrdb Xvfb gnuplot " +
-                 "glibc-devel.i686 libX11-devel.i686 libXext-devel.i686 " +
-                 "libtiff-devel.i686 libpng-devel.i686 " +
-                 "libstdc++-devel.i686 libgcc.i686 " +
-                 "expat-devel.i686 flex-devel.i686 " +
-                 "fftw-devel.i686 zlib-devel.i686 bzip2-devel.i686 " +
-                 "xorg-x11-fonts-100dpi xorg-x11-fonts-ISO8859-1-100dpi " +
-                 "xorg-x11-fonts-75dpi xorg-x11-fonts-ISO8859-1-75dpi " +
-                 "xorg-x11-fonts-misc")
-
-    # create link for qtmake
-
-    shellCmd("cd /usr/bin; ln -f -s qmake-qt5 qmake")
-    
-    # install updated gcc and g++ toolchain
-
-    shellCmd("wget http://people.centos.org/tru/devtools-2/devtools-2.repo -O /etc/yum.repos.d/devtools-2.repo")
-    shellCmd("yum install -y devtoolset-2-gcc devtoolset-2-binutils")
-    shellCmd("yum install -y devtoolset-2-gcc-c++ devtoolset-2-gcc-gfortran")
-
-    # copy the updated compilers into /usr
-    # so that they become the system default
-
-    shellCmd("cd /opt/rh/devtoolset-2/root; rsync -av usr /")
-
-########################################################################
-# install packages for CENTOS 7
-
-def installPackagesCentos7():
-
-    print("====>> running installPackagesCentos7()", file=sys.stderr)
-
-    # install epel
-
-    shellCmd("yum install -y epel-release")
-
-    # install main packages
-    # break this up into pieces so it does not crash inside docker
-
-    shellCmd("yum install -y " +
-             "tcsh wget git " +
-             "tkcvs emacs rsync perl python python3 mlocate " +
-             "m4 make cmake cmake3 libtool autoconf automake " +
-             "gcc gcc-c++ gcc-gfortran glibc-devel " +
-             "libX11-devel libXext-devel " +
-             "libpng-devel libtiff-devel zlib-devel libzip-devel " +
-             "eigen3-devel armadillo-devel ")
-    shellCmd("yum install -y " +
-             "expat-devel libcurl-devel openmpi-devel " +
-             "flex-devel fftw3-devel " +
-             "bzip2-devel qt5-qtbase-devel qt5-qtdeclarative-devel " +
-             "hdf5-devel netcdf-devel " +
-             "xorg-x11-xauth xorg-x11-apps " +
-             "rpm-build redhat-rpm-config " +
-             "rpm-devel rpmdevtools")
-
-    # install required 32-bit packages for CIDD
-    
-    if (options.cidd32):
-        shellCmd("yum install -y " +
-                 "xrdb Xvfb gnuplot " +
-                 "glibc-devel.i686 libX11-devel.i686 libXext-devel.i686 " +
-                 "libtiff-devel.i686 libpng-devel.i686 libcurl-devel.i686" +
-                 "libstdc++-devel.i686 libgcc.i686 " +
-                 "expat-devel.i686 flex-devel.i686 " +
-                 "fftw-devel.i686 zlib-devel.i686 bzip2-devel.i686 " +
-                 "xorg-x11-fonts-100dpi xorg-x11-fonts-ISO8859-1-100dpi " +
-                 "xorg-x11-fonts-75dpi xorg-x11-fonts-ISO8859-1-75dpi " +
-                 "xorg-x11-fonts-misc")
-
-    # create link for qtmake
-
-    shellCmd("cd /usr/bin; ln -f -s qmake-qt5 qmake")
-
-########################################################################
 # install packages for RH 8
 
 def installPackagesRh8():
@@ -287,22 +171,6 @@ def installPackagesRh8():
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
 
-    # install required 32-bit packages for CIDD
-    
-    if (options.cidd32):
-        shellCmd("dnf install -y --allowerasing " +
-                 "xrdb " +
-                 "glibc-devel.i686 libX11-devel.i686 libXext-devel.i686 " +
-                 "libcurl-devel.i686 " +
-                 "libtiff-devel.i686 libpng-devel.i686 " +
-                 "libstdc++-devel.i686 libtiff-devel.i686 ")
-        shellCmd("dnf install -y --allowerasing " +
-                 "zlib-devel.i686 expat-devel.i686 flex-devel.i686 " +
-                 "fftw-devel.i686 bzip2-devel.i686 " +
-                 "gnuplot ImageMagick-devel ImageMagick-c++-devel " +
-                 "xorg-x11-fonts-100dpi xorg-x11-fonts-ISO8859-1-100dpi " +
-                 "xorg-x11-fonts-75dpi xorg-x11-fonts-ISO8859-1-75dpi " +
-                 "xorg-x11-fonts-misc")
 
     # create link for qtmake
 
@@ -347,22 +215,6 @@ def installPackagesRh9():
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
 
-    # install required 32-bit packages for CIDD
-    
-    if (options.cidd32):
-        shellCmd("dnf install -y --allowerasing " +
-                 "xrdb " +
-                 "glibc-devel.i686 libX11-devel.i686 libXext-devel.i686 " +
-                 "libcurl-devel.i686 " +
-                 "libtiff-devel.i686 libpng-devel.i686 " +
-                 "libstdc++-devel.i686 libtiff-devel.i686 ")
-        shellCmd("dnf install -y --allowerasing " +
-                 "zlib-devel.i686 expat-devel.i686 " +
-                 "fftw-devel.i686 bzip2-devel.i686 " +
-                 "gnuplot ImageMagick-devel ImageMagick-c++-devel " +
-                 "xorg-x11-fonts-100dpi xorg-x11-fonts-ISO8859-1-100dpi " +
-                 "xorg-x11-fonts-75dpi xorg-x11-fonts-ISO8859-1-75dpi " +
-                 "xorg-x11-fonts-misc")
 
     # create link for qtmake
 
@@ -486,20 +338,6 @@ def installPackagesFedora():
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
 
-    # install required 32-bit packages for CIDD
-    
-    if (options.cidd32):
-        shellCmd("dnf install -y " +
-                 "xrdb Xvfb gnuplot " +
-                 "glibc-devel.i686 libX11-devel.i686 libXext-devel.i686 " +
-                 "libtiff-devel.i686 libpng-devel.i686 libcurl-devel.i686 " +
-                 "libstdc++-devel.i686 libgcc.i686 " +
-                 "expat-devel.i686 flex-devel.i686 " +
-                 "fftw-devel.i686 zlib-devel.i686 bzip2-devel.i686 " +
-                 "ImageMagick-devel ImageMagick-c++-devel " +
-                 "xorg-x11-fonts-100dpi xorg-x11-fonts-ISO8859-1-100dpi " +
-                 "xorg-x11-fonts-75dpi xorg-x11-fonts-ISO8859-1-75dpi " +
-                 "xorg-x11-fonts-misc")
 
     # create link for qtmake
 
@@ -667,20 +505,6 @@ def installPackagesDebian():
              "ln -f -s /usr/lib/x86_64-linux-gnu/qt5/bin/qmake qmake; " +
              "ln -f -s /usr/lib/x86_64-linux-gnu/qt5/bin/qmake qmake-qt5")
 
-    # install packages for running CIDD
-
-    if (options.cidd32):
-        shellCmd("/usr/bin/dpkg --add-architecture i386")
-        shellCmd("apt-get -y update")
-        shellCmd("apt-get install -y " +
-                 "libx11-dev:i386 " +
-                 "libxext-dev:i386 " +
-                 "libfftw3-dev:i386 " +
-                 "libexpat-dev:i386 " +
-                 "libpng-dev:i386 " +
-                 "libfl-dev:i386 " +
-                 "libbz2-dev:i386 " +
-                 "libzip-dev:i386")
 
 ########################################################################
 # install packages for Debian 12
@@ -715,20 +539,6 @@ def installPackagesDebian12():
              "/bin/rm -f qmake; " +
              "ln -f -s qmake6 qmake; ")
 
-    # install packages for running CIDD
-
-    if (options.cidd32):
-        shellCmd("/usr/bin/dpkg --add-architecture i386")
-        shellCmd("apt-get -y update")
-        shellCmd("apt-get install -y " +
-                 "libx11-dev:i386 " +
-                 "libxext-dev:i386 " +
-                 "libfftw3-dev:i386 " +
-                 "libexpat-dev:i386 " +
-                 "libpng-dev:i386 " +
-                 "libfl-dev:i386 " +
-                 "libbz2-dev:i386 " +
-                 "libzip-dev:i386")
 
 ########################################################################
 # install packages for Debian 13 plus
@@ -763,20 +573,6 @@ def installPackagesDebian13Plus():
              "/bin/rm -f qmake; " +
              "ln -f -s qmake6 qmake; ")
 
-    # install packages for running CIDD
-
-    if (options.cidd32):
-        shellCmd("/usr/bin/dpkg --add-architecture i386")
-        shellCmd("apt-get -y update")
-        shellCmd("apt-get install -y " +
-                 "libx11-dev:i386 " +
-                 "libxext-dev:i386 " +
-                 "libfftw3-dev:i386 " +
-                 "libexpat-dev:i386 " +
-                 "libpng-dev:i386 " +
-                 "libfl-dev:i386 " +
-                 "libbz2-dev:i386 " +
-                 "libzip-dev:i386")
 
 ########################################################################
 # install packages for suse
@@ -810,18 +606,6 @@ def installPackagesSuse():
 #             "xorg-x11-xauth " +
 #             "rpm-build rpm-devel rpmdevtools")
 
-    # install packages for CIDD
-
-    if (options.cidd32):
-        shellCmd("zypper install -y " +
-                 "xrdb " +
-                 "glibc-devel-32bit libX11-devel-32bit libXext-devel-32bit " +
-                 "libtiff-devel-32bit libpng-devel-32bit libcurl-devel-32bit " +
-                 "libstdc++-devel-32bit libtiff-devel-32bit " +
-                 "zlib-devel-32bit libexpat-devel-32bit flex-32bit " +
-                 "libfftw3-3-32bit libbz2-devel-32bit " +
-                 "gnuplot ImageMagick-devel-32bit " +
-                 "xorg-x11 xorg-x11-devel xorg-x11-fonts xorg-x11-fonts-core")
 
     # create link for qtmake
 
@@ -849,18 +633,6 @@ def getOsType():
         osVersion = 0
         return
 
-    # Centos 6?
-
-    if (os.path.isfile("/etc/redhat-release")):
-        rhrelease_file = open("/etc/redhat-release", "rt")
-        lines = rhrelease_file.readlines()
-        rhrelease_file.close()
-        for line in lines:
-          if (line.find("CentOS release 6") == 0):
-            osType = "centos"
-            osVersion = 6
-            return
-
     # get os info from /etc/os-release file
   
     _file = open(options.osFile, "rt")
@@ -874,9 +646,7 @@ def getOsType():
         
         if (line.find("NAME") == 0):
           nameline = line.lower()
-          if (nameline.find("centos") >= 0):
-            osType = "centos"
-          elif (nameline.find("almalinux") >= 0):
+          if (nameline.find("almalinux") >= 0):
             osType = "almalinux"
           elif (nameline.find("rocky") >= 0):
             osType = "rockylinux"

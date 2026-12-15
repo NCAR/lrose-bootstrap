@@ -15,7 +15,7 @@ There are 4 steps to this process:
 
 | LINUX flavor | Versions |
 | ------ |:----------------:|
-| [redhat](./redhat/README.md) | Centos, Fedora, RHEL |
+| [redhat](./redhat/README.md) | RHEL (AlmaLinux, Rocky Linux), Fedora |
 | [debian](./debian/README.md)   | Debian, Ubuntu |
 | [suse](./suse/README.md)  | OpenSuse |
 | [oracle](./oracle/README.md)  | OracleLinux |

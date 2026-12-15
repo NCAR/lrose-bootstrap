@@ -16,13 +16,13 @@ function usage() {
     echo "  -h   :  help"
     echo "  -d   :  turn debugging on"
     echo "  -p ? :  set lrose_pkg"
-    echo "          e.g. lrose-core, lrose-radx, lrose-cidd"
+    echo "          e.g. lrose-core, samurai"
     echo "  -r ? :  set release_date"
     echo "          e.g. latest, 20190105"
     echo "  -t ? :  set os_type"
-    echo "          e.g. centos, fedora"
+    echo "          e.g. rockylinux, fedora"
     echo "  -v ? :  set os_version"
-    echo "          e.g. 7 for centos 7, 29 for fedora 29"
+    echo "          e.g. 9 for rockylinux 9, 42 for fedora 42"
     echo
 }
 
@@ -99,7 +99,7 @@ image=build.${lrose_pkg}/${os_type}:${os_version}
 # use -v to cross-mount the pkgs directory and
 # scripts directory into the container
 
-docker run \
+docker run --rm \
     -v ${scriptsDir}:/scripts \
     -v ${pkgDir}:/pkgDir \
     $image \

@@ -1,6 +1,8 @@
-HISTORICAL NOTES. These record earlier work and refer to tools that no
-longer exist (createCMakeLists.py, installPackageMakefiles.py). For the
-current build, see miniforge/meta.yaml and miniforge/cmake_mamba_build.md.
+HISTORICAL NOTES, kept for reference only. The conda route is
+miniforge/ (see miniforge/meta.yaml and miniforge/cmake_mamba_build.md);
+the recipe, build scripts and Dockerfiles that were here are deleted.
+These notes refer to tools that no longer exist (createCMakeLists.py,
+installPackageMakefiles.py).
 
 
 1. Prepare the source code release for packaging.

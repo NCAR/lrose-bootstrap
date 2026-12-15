@@ -16,7 +16,7 @@ function usage() {
     echo "  -h   :  help"
     echo "  -d   :  turn debugging on"
     echo "  -p ? :  set lrose_pkg"
-    echo "          e.g. lrose-core, lrose-radx, lrose-cidd"
+    echo "          e.g. lrose-core, samurai"
     echo "  -t ? :  set os_type"
     echo "          e.g. opensuse"
     echo "  -v ? :  set os_version"
@@ -97,7 +97,7 @@ image=docker.io/${os_type}:${os_version}
 
 # install the container and test an app from it
 
-docker run \
+docker run --rm \
     -v ${scriptsDir}:/scripts \
     -v ${pkgDir}:/pkgDir \
     ${image} \

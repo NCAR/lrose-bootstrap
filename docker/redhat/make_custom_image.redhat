@@ -15,7 +15,7 @@ function usage() {
     echo "  -h   :  help"
     echo "  -d   :  turn debugging on"
     echo "  -t ? :  set os_type"
-    echo "          e.g. centos, fedora, almalinux"
+    echo "          e.g. rockylinux, almalinux, fedora"
     echo "  -v ? :  set os_version"
     echo "          e.g. 9 for almalinux 9, 45 for fedora 45"
     echo
@@ -23,8 +23,8 @@ function usage() {
 
 scriptName=$(basename $0)
 
-os_type=centos
-os_version=7
+os_type=rockylinux
+os_version=9
 debug=true
 
 # Parse command line options.
@@ -104,12 +104,8 @@ then
         echo "RUN dnf -y update; dnf install -y git python" >> $DockerfilePath
     fi
 else
-    # various old versions of centos or almalinux
-    if [ "$os_version" = 6 ] ; then
-        echo "RUN yum -y update; yum install -y git python" >> $DockerfilePath
-    elif [ "$os_version" = 7 ] ; then
-        echo "RUN yum -y update; yum install -y git python python3" >> $DockerfilePath
-    elif [ "$os_version" = latest ] ; then
+    # other EL-compatible images
+    if [ "$os_version" = latest ] ; then
         echo "RUN dnf -y update; dnf install -y git python3" >> $DockerfilePath
     else
         echo "RUN dnf -y update; dnf install -y epel-release; dnf install -y 'dnf-command(config-manager)'; dnf config-manager --set-enabled powertools; dnf install -y python2 python3 git; alternatives --set python /usr/bin/python3" >> $DockerfilePath

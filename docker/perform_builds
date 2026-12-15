@@ -72,8 +72,3 @@ done
 #./suse/do_lrose_build.suse -t opensuse -v latest -p ${lrose_pkg} -r ${release_date}
 #./suse/do_lrose_build.suse -t opensuse -v leap -p ${lrose_pkg} -r ${release_date}
 
-#./redhat/do_lrose_build.redhat -t centos -v latest  -p ${lrose_pkg} -r ${release_date}
-#./redhat/do_lrose_build.redhat -t centos -v 8  -p ${lrose_pkg} -r ${release_date}
-#./redhat/do_lrose_build.redhat -t centos -v 6  -p ${lrose_pkg} -r ${release_date}
-#./redhat/do_lrose_build.redhat -t centos -v 7  -p ${lrose_pkg} -r ${release_date}
-
