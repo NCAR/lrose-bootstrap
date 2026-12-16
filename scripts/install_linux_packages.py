@@ -166,7 +166,7 @@ def installPackagesRh8():
 
     shellCmd("dnf install -y --allowerasing " +
              "bzip2-devel qt5-qtbase-devel qt5-qtdeclarative-devel " +
-             "hdf5-devel netcdf-devel " +
+             "hdf5-devel netcdf-devel proj proj-devel " +
              "xorg-x11-xauth xorg-x11-apps " +
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
@@ -216,6 +216,8 @@ def installPackagesRh9():
              "rpm-devel rpmdevtools")
 
 
+    installPackagesProjRh()
+
     # create link for qtmake
 
     if (os.path.exists("/usr/bin/qmake-qt6")):
@@ -257,6 +259,8 @@ def installPackagesRh10():
              "xorg-x11-xauth " +
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
+
+    installPackagesProjRh()
 
     # create link for qtmake
 
@@ -300,6 +304,8 @@ def installPackagesRocky10():
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
 
+    installPackagesProjRh()
+
     # create link for qtmake
 
     if (os.path.exists("/usr/bin/qmake-qt6")):
@@ -330,7 +336,7 @@ def installPackagesFedora():
              "expat-devel libcurl-devel openmpi-devel " +
              "flex-devel fftw3-devel " +
              "bzip2-devel qt6-qtbase-devel qt6-qtdeclarative-devel " +
-             "hdf5-devel netcdf-devel " +
+             "hdf5-devel netcdf-devel proj proj-devel " +
              "xorg-x11-xauth " +
              "x11perf xclock xclipboard " +
              "xcursorgen xeyes xfontsel xload xlogo xmag " +
@@ -374,7 +380,7 @@ def installPackagesOracle8():
 
     shellCmd("dnf install -y --allowerasing " +
              "bzip2-devel qt5-qtbase-devel qt5-qtdeclarative-devel " +
-             "hdf5-devel netcdf-devel " +
+             "hdf5-devel netcdf-devel proj proj-devel " +
              "xorg-x11-xauth " +
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
@@ -417,6 +423,8 @@ def installPackagesOracle9():
              "xorg-x11-xauth " +
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
+
+    installPackagesProjRh()
 
     # create link for qtmake
 
@@ -465,6 +473,8 @@ def installPackagesOracle10():
              "rpm-build redhat-rpm-config " +
              "rpm-devel rpmdevtools")
 
+    installPackagesProjRh()
+
     # create link for qtmake
 
     if (os.path.exists("/usr/bin/qmake-qt6")):
@@ -495,7 +505,7 @@ def installPackagesDebian():
              "qtbase5-dev qtdeclarative5-dev " +
              "libeigen3-dev libzip-dev " +
              "libarmadillo-dev libopenmpi-dev " +
-             "libnetcdf-dev libhdf5-dev hdf5-tools " +
+             "libnetcdf-dev libhdf5-dev hdf5-tools proj-bin libproj-dev " +
              "libcurl4-openssl-dev")
 
     # create link for qmake
@@ -529,7 +539,7 @@ def installPackagesDebian12():
              "qt6-base-dev qt6-declarative-dev " +
              "libeigen3-dev libzip-dev " +
              "libarmadillo-dev libopenmpi-dev " +
-             "libnetcdf-dev libhdf5-dev hdf5-tools " +
+             "libnetcdf-dev libhdf5-dev hdf5-tools proj-bin libproj-dev " +
              "libcurl4-openssl-dev")
 
     # create link for qmake
@@ -563,7 +573,7 @@ def installPackagesDebian13Plus():
              "qt6-base-dev qt6-declarative-dev " +
              "libeigen3-dev libzip-dev " +
              "libarmadillo-dev libopenmpi-dev " +
-             "libnetcdf-dev libhdf5-dev hdf5-tools " +
+             "libnetcdf-dev libhdf5-dev hdf5-tools proj-bin libproj-dev " +
              "libcurl4-openssl-dev")
 
     # create link for qmake
@@ -606,12 +616,41 @@ def installPackagesSuse():
 #             "xorg-x11-xauth " +
 #             "rpm-build rpm-devel rpmdevtools")
 
+    installPackagesProjSuse()
 
     # create link for qtmake
 
     shellCmd("cd /usr/bin; ln -f -s qmake-qt5 qmake")
     shellCmd("cd /usr/bin; ln -f -s python3 python")
     
+########################################################################
+# install PROJ for Enterprise Linux 9 and later
+#
+# proj-devel is in CodeReady Builder, which is not enabled by default.
+# Enable it for this install only, so no other packages come from it.
+
+def installPackagesProjRh():
+
+    repo = "crb"
+    if (osType == "oracle"):
+        repo = "ol%d_codeready_builder" % int(osVersion)
+    shellCmd("dnf install -y --enablerepo=" + repo + " proj proj-devel")
+
+########################################################################
+# install PROJ for SUSE
+#
+# openSUSE Leap has proj and proj-devel; SLES has them only with SUSE
+# Package Hub. Install them on their own, and warn instead of stopping
+# if they are missing: shellCmd() would end the script, and with PROJ
+# in the main zypper command nothing else would be installed either.
+
+def installPackagesProjSuse():
+
+    cmd = "zypper install -y proj proj-devel"
+    if (subprocess.call(cmd, shell=True) != 0):
+        print("WARNING - PROJ (proj, proj-devel) was not installed.", file=sys.stderr)
+        print("  On SLES, enable SUSE Package Hub, then run: " + cmd, file=sys.stderr)
+
 ########################################################################
 # get the OS type from the /etc/os-release file in linux
 
