@@ -192,9 +192,9 @@ run_stages() {
   mkdir -p /tmp/build && cd /tmp/build &&
     git clone --depth 1 -b ${CORE_TAG} https://github.com/NCAR/lrose-core &&
     cd lrose-core && git log -1 --oneline &&
-    cmake --preset samurai -DCMAKE_INSTALL_PREFIX=${prefix} &&
-    cmake --build _build/samurai -j 8 &&
-    cmake --install _build/samurai || return 1
+    cmake -S . -B build/samurai --preset samurai -DCMAKE_INSTALL_PREFIX=${prefix} &&
+    cmake --build build/samurai -j 8 &&
+    cmake --install build/samurai || return 1
 
   stage=lrose-core-check
   cd /tmp/build &&

@@ -11,7 +11,7 @@
 # and the netCDF build scripts from lrose-netcdf.
 #
 # The release builds with plain cmake:
-#   cmake -S . -B _build ; cmake --build _build ; cmake --install _build
+#   cmake -S . -B build/default ; cmake --build build/default ; cmake --install build/default
 #
 #===========================================================================
 
@@ -459,9 +459,9 @@ class LroseCore < Formula
        -DCMAKE_MESSAGE_LOG_LEVEL=NOTICE
     ]
 
-    system "cmake", "-S", ".", "-B", "_build", *args, "-Wno-dev"
-    system "cmake", "--build", "_build"
-    system "cmake", "--install", "_build"
+    system "cmake", "-S", ".", "-B", "build/default", *args, "-Wno-dev"
+    system "cmake", "--build", "build/default"
+    system "cmake", "--install", "build/default"
     (share).install "share"
 
   end

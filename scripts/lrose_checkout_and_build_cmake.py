@@ -475,7 +475,7 @@ def buildPackage():
     # configure with the package preset, out of source
 
     logPath = prepareLogFile("run-cmake");
-    cmakeBuildDir = os.path.join(coreDir, "_build", cmakePreset)
+    cmakeBuildDir = os.path.join(coreDir, "build", cmakePreset)
     os.chdir(coreDir)
 
     cmd = "cmake -S . -B " + cmakeBuildDir
